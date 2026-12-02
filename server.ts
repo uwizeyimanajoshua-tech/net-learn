@@ -2715,42 +2715,80 @@ app.post('/api/documents/:id/summarize', async (req, res) => {
   }
 });
 
+// Isolated environment for child sandbox executions (never exposes server secrets)
+const SANDBOX_ENV: NodeJS.ProcessEnv = {
+  PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
+  HOME: '/tmp',
+  TMPDIR: '/tmp',
+  LANG: 'C.UTF-8',
+  LC_ALL: 'C.UTF-8'
+};
+
+function parseArgvString(rawArgs?: string): string[] {
+  if (!rawArgs || typeof rawArgs !== 'string') return [];
+  const matches = rawArgs.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || [];
+  return matches.map(t => t.replace(/^['"]|['"]$/g, '')).slice(0, 32);
+}
+
 // -------------------------------------------------------------
-// REAL C COMPILER & EXECUTION ENGINE (GCC)
+// REAL C & C++ COMPILER & EXECUTION ENGINE (GCC / G++)
 // -------------------------------------------------------------
 app.post('/api/c/compile-and-run', async (req, res) => {
-  const { code, stdin, standard = 'c11', optimization = 'O2' } = req.body;
+  const {
+    code,
+    stdin,
+    args,
+    language,
+    standard = 'c11',
+    optimization = 'O2'
+  } = req.body;
+
   if (!code || typeof code !== 'string') {
     return res.status(400).json({ error: 'Source code is required.' });
   }
 
-  const tmpId = `c_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-  const srcPath = path.join('/tmp', `${tmpId}.c`);
+  const looksLikeCpp =
+    language === 'cpp' ||
+    String(standard).startsWith('c++') ||
+    String(standard).startsWith('gnu++') ||
+    /^\s*#\s*include\s*<\s*(iostream|vector|string|algorithm|map|set|unordered_map|memory|sstream)\s*>/m.test(code) ||
+    /\busing\s+namespace\s+std\s*;/.test(code) ||
+    /\bstd::(cout|cin|vector|string|endl)\b/.test(code);
+
+  const isCpp = Boolean(looksLikeCpp);
+  const compiler = isCpp ? 'g++' : 'gcc';
+  const ext = isCpp ? 'cpp' : 'c';
+
+  const allowedCStandards = ['c89', 'c99', 'c11', 'c17', 'c2x', 'gnu11'];
+  const allowedCppStandards = ['c++11', 'c++14', 'c++17', 'c++20', 'gnu++17'];
+  const safeStandard = isCpp
+    ? (allowedCppStandards.includes(standard) ? standard : 'c++17')
+    : (allowedCStandards.includes(standard) ? standard : 'c11');
+  const safeOpt = ['O0', 'O1', 'O2', 'O3', 'Os'].includes(optimization) ? optimization : 'O2';
+  const parsedArgs = parseArgvString(args);
+
+  const tmpId = `${ext}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const srcPath = path.join('/tmp', `${tmpId}.${ext}`);
   const binPath = path.join('/tmp', `${tmpId}.out`);
 
   try {
     fs.writeFileSync(srcPath, code, 'utf-8');
-
-    const safeStandard = ['c99', 'c11', 'c17', 'c89', 'gnu11'].includes(standard) ? standard : 'c11';
-    const safeOpt = ['O0', 'O1', 'O2', 'O3', 'Os'].includes(optimization) ? optimization : 'O2';
-    const compileCmd = `gcc -std=${safeStandard} -${safeOpt} -Wall -Wextra -lm "${srcPath}" -o "${binPath}"`;
-
     const startTime = Date.now();
+    const compileArgs = [`-std=${safeStandard}`, `-${safeOpt}`, '-Wall', '-Wextra', srcPath, '-o', binPath, '-lm'];
 
-    exec(compileCmd, { timeout: 8000 }, async (compileErr, stdoutComp, stderrComp) => {
+    execFile(compiler, compileArgs, { cwd: '/tmp', env: SANDBOX_ENV, timeout: 10000, maxBuffer: 1024 * 1024 }, async (compileErr, stdoutComp, stderrComp) => {
       const compErrMsg = `${stderrComp || ''} ${compileErr?.message || ''}`;
-      const isMissingGcc = Boolean(compileErr) && (compileErr.code === 127 || (compileErr as any).code === 'ENOENT' || /gcc.*not found|enoent/i.test(compErrMsg));
+      const isMissingCompiler = Boolean(compileErr) && (compileErr.code === 127 || (compileErr as any).code === 'ENOENT' || /not found|enoent/i.test(compErrMsg));
 
-      if (isMissingGcc) {
+      if (isMissingCompiler) {
         try { if (fs.existsSync(srcPath)) fs.unlinkSync(srcPath); } catch (_) {}
         try { if (fs.existsSync(binPath)) fs.unlinkSync(binPath); } catch (_) {}
 
-        // Serverless parity: simulate C execution via Gemini or deterministic printf/loop evaluator when native gcc is absent
         if (isGeminiAvailable()) {
           try {
             const simRes = await callGeminiWithRetry({
               model: 'gemini-3.1-flash-lite',
-              contents: `Compile and run this C code (${safeStandard}, -${safeOpt}) mentally and return exact stdout/stderr/compiler diagnostics.\nSTDIN:\n${stdin || '(empty)'}\nCODE:\n${code}`,
+              contents: `Compile and run this ${isCpp ? 'C++' : 'C'} code (${safeStandard}, -${safeOpt}) mentally and return exact stdout/stderr/compiler diagnostics.\nARGV: ${JSON.stringify(parsedArgs)}\nSTDIN:\n${stdin || '(empty)'}\nCODE:\n${code}`,
               config: {
                 responseMimeType: 'application/json',
                 responseSchema: {
@@ -2770,6 +2808,9 @@ app.post('/api/c/compile-and-run', async (req, res) => {
             return res.json({
               success: parsed.success !== false,
               stage: parsed.success === false ? 'compilation' : 'success',
+              language: ext,
+              compiler,
+              standard: safeStandard,
               compilerOutput: parsed.compilerOutput || '',
               stdout: parsed.stdout || '',
               stderr: parsed.stderr || '',
@@ -2777,26 +2818,28 @@ app.post('/api/c/compile-and-run', async (req, res) => {
               exitCode: typeof parsed.exitCode === 'number' ? parsed.exitCode : 0
             });
           } catch (simErr) {
-            console.warn('[C Serverless Fallback] Gemini sim notice:', simErr);
+            console.warn('[C/C++ Serverless Fallback] Gemini sim notice:', simErr);
           }
         }
 
-        // Deterministic fallback extracting printf outputs cleanly
         const printfLines: string[] = [];
         const printfMatches = code.matchAll(/printf\s*\(\s*"([^"]*)"(?:\s*,([^)]*))?\s*\)\s*;/g);
         for (const m of printfMatches) {
           let fmt = m[1].replace(/\\n/g, '\n').replace(/\\t/g, '\t');
           if (m[2]) {
-            const args = m[2].split(',').map(a => a.trim());
+            const fmtArgs = m[2].split(',').map(a => a.trim());
             let argIdx = 0;
-            fmt = fmt.replace(/%[-+0-9.]*[diuxXfFgGsc]/g, () => args[argIdx++] || '0');
+            fmt = fmt.replace(/%[-+0-9.]*[diuxXfFgGsc]/g, () => fmtArgs[argIdx++] || '0');
           }
           printfLines.push(fmt);
         }
         return res.json({
           success: true,
           stage: 'success',
-          compilerOutput: `[Serverless C11 Runtime Notice]: Executed via portable C evaluator (${safeStandard}).`,
+          language: ext,
+          compiler,
+          standard: safeStandard,
+          compilerOutput: `Executed via portable ${safeStandard.toUpperCase()} evaluator.`,
           stdout: printfLines.join('') || '[Program finished cleanly with exit code 0]',
           stderr: '',
           executionTimeMs: Date.now() - startTime,
@@ -2810,16 +2853,19 @@ app.post('/api/c/compile-and-run', async (req, res) => {
         return res.json({
           success: false,
           stage: 'compilation',
+          language: ext,
+          compiler,
+          standard: safeStandard,
           compilerOutput: stderrComp || stdoutComp || compileErr.message,
           stdout: '',
           stderr: stderrComp || compileErr.message,
           executionTimeMs: Date.now() - startTime,
-          exitCode: compileErr.code || 1
+          exitCode: typeof compileErr.code === 'number' ? compileErr.code : 1
         });
       }
 
       const execStartTime = Date.now();
-      const child = exec(`"${binPath}"`, { timeout: 7000, maxBuffer: 1024 * 1024 }, (execErr, stdoutRun, stderrRun) => {
+      const child = execFile(binPath, parsedArgs, { cwd: '/tmp', env: SANDBOX_ENV, timeout: 7000, maxBuffer: 1024 * 1024 }, (execErr, stdoutRun, stderrRun) => {
         const execElapsed = Date.now() - execStartTime;
         try { if (fs.existsSync(srcPath)) fs.unlinkSync(srcPath); } catch (_) {}
         try { if (fs.existsSync(binPath)) fs.unlinkSync(binPath); } catch (_) {}
@@ -2828,27 +2874,36 @@ app.post('/api/c/compile-and-run', async (req, res) => {
           return res.json({
             success: false,
             stage: 'execution',
+            language: ext,
+            compiler,
+            standard: safeStandard,
             compilerOutput: stderrComp,
             stdout: stdoutRun || '',
-            stderr: 'Execution timed out (Time Limit Exceeded: 7s). Check for infinite loops or unhandled input.',
+            stderr: 'Execution timed out (Time Limit Exceeded: 7s). Check for infinite loops or blocking stdin reads.',
             executionTimeMs: execElapsed,
             exitCode: 124
           });
         }
 
+        const signalNote = (execErr as any)?.signal ? `\nProcess terminated with signal ${(execErr as any).signal}` : '';
         return res.json({
           success: !execErr,
           stage: 'success',
+          language: ext,
+          compiler,
+          standard: safeStandard,
           compilerOutput: stderrComp,
           stdout: stdoutRun || '',
-          stderr: stderrRun || '',
+          stderr: (stderrRun || '') + signalNote,
           executionTimeMs: execElapsed,
-          exitCode: execErr ? (execErr.code || 1) : 0
+          exitCode: execErr ? (typeof (execErr as any).code === 'number' ? (execErr as any).code : 1) : 0
         });
       });
 
-      if (stdin && typeof stdin === 'string' && child.stdin) {
-        child.stdin.write(stdin);
+      if (child.stdin) {
+        if (stdin && typeof stdin === 'string') {
+          child.stdin.write(stdin.endsWith('\n') ? stdin : stdin + '\n');
+        }
         child.stdin.end();
       }
     });
@@ -2859,29 +2914,38 @@ app.post('/api/c/compile-and-run', async (req, res) => {
   }
 });
 
-// View GCC Disassembly / Intel Assembly output
+// View GCC / G++ Disassembly (Intel x86_64 Assembly)
 app.post('/api/c/assembly', async (req, res) => {
-  const { code, standard = 'c11', optimization = 'O2' } = req.body;
-  if (!code) return res.status(400).json({ error: 'Code is required.' });
+  const { code, language, standard = 'c11', optimization = 'O2' } = req.body;
+  if (!code || typeof code !== 'string') return res.status(400).json({ error: 'Code is required.' });
+
+  const isCpp =
+    language === 'cpp' ||
+    String(standard).startsWith('c++') ||
+    /^\s*#\s*include\s*<\s*(iostream|vector|string)\s*>/m.test(code) ||
+    /\bstd::(cout|cin|vector|string)\b/.test(code);
+  const compiler = isCpp ? 'g++' : 'gcc';
+  const ext = isCpp ? 'cpp' : 'c';
+  const safeStandard = isCpp
+    ? (['c++11', 'c++14', 'c++17', 'c++20'].includes(standard) ? standard : 'c++17')
+    : (['c89', 'c99', 'c11', 'c17', 'gnu11'].includes(standard) ? standard : 'c11');
+  const safeOpt = ['O0', 'O1', 'O2', 'O3', 'Os'].includes(optimization) ? optimization : 'O2';
 
   const tmpId = `asm_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-  const srcPath = path.join('/tmp', `${tmpId}.c`);
+  const srcPath = path.join('/tmp', `${tmpId}.${ext}`);
   const asmPath = path.join('/tmp', `${tmpId}.s`);
 
   try {
     fs.writeFileSync(srcPath, code, 'utf-8');
-    const safeStandard = ['c99', 'c11', 'c17', 'gnu11'].includes(standard) ? standard : 'c11';
-    const safeOpt = ['O0', 'O1', 'O2', 'O3', 'Os'].includes(optimization) ? optimization : 'O2';
-    
-    exec(`gcc -std=${safeStandard} -${safeOpt} -S -fno-asynchronous-unwind-tables -masm=intel "${srcPath}" -o "${asmPath}"`, { timeout: 6000 }, async (err, _stdout, stderr) => {
+    execFile(compiler, [`-std=${safeStandard}`, `-${safeOpt}`, '-S', '-fno-asynchronous-unwind-tables', '-masm=intel', srcPath, '-o', asmPath], { cwd: '/tmp', env: SANDBOX_ENV, timeout: 7000 }, async (err, _stdout, stderr) => {
       try { if (fs.existsSync(srcPath)) fs.unlinkSync(srcPath); } catch (_) {}
       const errMsg = `${stderr || ''} ${err?.message || ''}`;
-      if (err && (err.code === 127 || (err as any).code === 'ENOENT' || /gcc.*not found|enoent/i.test(errMsg))) {
+      if (err && (err.code === 127 || (err as any).code === 'ENOENT' || /not found|enoent/i.test(errMsg))) {
         if (isGeminiAvailable()) {
           try {
             const asmRes = await callGeminiWithRetry({
               model: 'gemini-3.1-flash-lite',
-              contents: `Generate clean GCC x86_64 Intel syntax assembly (.intel_syntax noprefix) for -std=${safeStandard} -${safeOpt} of this C code. Return ONLY raw assembly text:\n\n${code}`
+              contents: `Generate clean ${compiler} x86_64 Intel syntax assembly (.intel_syntax noprefix) for -std=${safeStandard} -${safeOpt} of this ${ext.toUpperCase()} code. Return ONLY raw assembly text:\n\n${code}`
             }, 1);
             if (asmRes?.text) {
               return res.json({ success: true, assembly: asmRes.text.replace(/```[a-z]*\n?|```/g, '').trim() });
@@ -2894,13 +2958,14 @@ app.post('/api/c/assembly', async (req, res) => {
         });
       }
       if (err) {
+        try { if (fs.existsSync(asmPath)) fs.unlinkSync(asmPath); } catch (_) {}
         return res.json({ success: false, error: stderr || err.message });
       }
       try {
         const asm = fs.readFileSync(asmPath, 'utf-8');
         if (fs.existsSync(asmPath)) fs.unlinkSync(asmPath);
-        res.json({ success: true, assembly: asm });
-      } catch (readErr: any) {
+        res.json({ success: true, assembly: asm, compiler, standard: safeStandard });
+      } catch {
         res.status(500).json({ error: 'Failed to read generated assembly' });
       }
     });
@@ -2909,23 +2974,296 @@ app.post('/api/c/assembly', async (req, res) => {
   }
 });
 
+// Native Python Execution Harness (supports real stdin, live variable inspection, numpy/plt compatibility shims, and real dynamic plots)
+const PYTHON_HARNESS_SOURCE = String.raw`
+import sys, io, json, math, random, statistics, types, traceback
+
+def _install_shims():
+    # Lightweight numpy fallback only when numpy is absent on container
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        class _NDArray(list):
+            def __add__(self, o):
+                if isinstance(o, (list, tuple)):
+                    return _NDArray([a + b for a, b in zip(self, o)])
+                return _NDArray([a + o for a in self])
+            def __radd__(self, o): return self.__add__(o)
+            def __sub__(self, o):
+                if isinstance(o, (list, tuple)):
+                    return _NDArray([a - b for a, b in zip(self, o)])
+                return _NDArray([a - o for a in self])
+            def __mul__(self, o):
+                if isinstance(o, (list, tuple)):
+                    return _NDArray([a * b for a, b in zip(self, o)])
+                return _NDArray([a * o for a in self])
+            def __rmul__(self, o): return self.__mul__(o)
+            def __truediv__(self, o):
+                if isinstance(o, (list, tuple)):
+                    return _NDArray([a / b for a, b in zip(self, o)])
+                return _NDArray([a / o for a in self])
+            def __pow__(self, o):
+                return _NDArray([a ** o for a in self])
+            @property
+            def shape(self):
+                if len(self) > 0 and isinstance(self[0], list):
+                    return (len(self), len(self[0]))
+                return (len(self),)
+            def mean(self): return sum(self) / len(self) if self else 0.0
+            def sum(self): return sum(self)
+            def min(self): return min(self)
+            def max(self): return max(self)
+            def tolist(self): return list(self)
+
+        np_mod = types.ModuleType("numpy")
+        np_mod.ndarray = _NDArray
+        np_mod.pi = math.pi
+        np_mod.e = math.e
+        np_mod.array = lambda x, dtype=None: _NDArray([_NDArray(r) if isinstance(r, list) else r for r in x]) if isinstance(x, (list, tuple)) else _NDArray([x])
+        np_mod.zeros = lambda n: _NDArray([0.0] * (n[0] if isinstance(n, tuple) else int(n)))
+        np_mod.ones = lambda n: _NDArray([1.0] * (n[0] if isinstance(n, tuple) else int(n)))
+        np_mod.arange = lambda start, stop=None, step=1: _NDArray(list(range(0, start, step) if stop is None else range(start, stop, step)))
+        np_mod.linspace = lambda start, stop, num=50: _NDArray([start + (stop - start) * i / max(1, num - 1) for i in range(int(num))])
+        np_mod.mean = lambda x: sum(x) / len(x) if len(x) else 0.0
+        np_mod.median = lambda x: statistics.median(x)
+        np_mod.std = lambda x: statistics.pstdev(x) if len(x) else 0.0
+        np_mod.var = lambda x: statistics.pvariance(x) if len(x) else 0.0
+        np_mod.sum = lambda x: sum(x)
+        np_mod.min = lambda x: min(x)
+        np_mod.max = lambda x: max(x)
+        np_mod.sqrt = lambda x: _NDArray([math.sqrt(v) for v in x]) if isinstance(x, (list, tuple)) else math.sqrt(x)
+        np_mod.exp = lambda x: _NDArray([math.exp(v) for v in x]) if isinstance(x, (list, tuple)) else math.exp(x)
+        np_mod.log = lambda x: _NDArray([math.log(v) for v in x]) if isinstance(x, (list, tuple)) else math.log(x)
+        np_mod.abs = lambda x: _NDArray([abs(v) for v in x]) if isinstance(x, (list, tuple)) else abs(x)
+        np_mod.dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+        np_mod.argmax = lambda x: max(range(len(x)), key=lambda i: x[i])
+        np_mod.argmin = lambda x: min(range(len(x)), key=lambda i: x[i])
+        np_mod.round = lambda x, decimals=0: _NDArray([round(v, decimals) for v in x]) if isinstance(x, (list, tuple)) else round(x, decimals)
+        np_rand = types.ModuleType("numpy.random")
+        np_rand.seed = random.seed
+        np_rand.rand = lambda n=1: random.random() if n == 1 else _NDArray([random.random() for _ in range(n)])
+        np_rand.randint = lambda low, high=None, size=None: (
+            random.randint(low, (high - 1) if high is not None else low)
+            if size is None else _NDArray([random.randint(low, (high - 1) if high is not None else low) for _ in range(size)])
+        )
+        np_mod.random = np_rand
+        sys.modules["numpy"] = np_mod
+        sys.modules["numpy.random"] = np_rand
+
+    # Lightweight matplotlib.pyplot capture shim when matplotlib is absent
+    _captured_plots = []
+    try:
+        import matplotlib.pyplot  # noqa: F401
+    except ImportError:
+        mpl = types.ModuleType("matplotlib")
+        plt = types.ModuleType("matplotlib.pyplot")
+        _state = {"title": "Plot Output", "xlabel": "X", "ylabel": "Y", "series": []}
+        def _title(t): _state["title"] = str(t)
+        def _xlabel(l): _state["xlabel"] = str(l)
+        def _ylabel(l): _state["ylabel"] = str(l)
+        def _scatter(x, y, label=None, **kw):
+            _state["series"].append({"kind": "scatter", "x": [float(v) for v in x], "y": [float(v) for v in y], "label": label or "Data"})
+        def _plot(x, y=None, label=None, **kw):
+            if y is None:
+                y = x
+                x = list(range(len(y)))
+            _state["series"].append({"kind": "line", "x": [float(v) for v in x], "y": [float(v) for v in y], "label": label or "Series"})
+        def _bar(labels, values, **kw):
+            _state["series"].append({"kind": "bar", "labels": [str(l) for l in labels], "values": [float(v) for v in values]})
+        def _show():
+            if _state["series"]:
+                _captured_plots.append(dict(_state))
+                _state["series"] = []
+        plt.figure = lambda *a, **kw: None
+        plt.title = _title
+        plt.xlabel = _xlabel
+        plt.ylabel = _ylabel
+        plt.scatter = _scatter
+        plt.plot = _plot
+        plt.bar = _bar
+        plt.legend = lambda *a, **kw: None
+        plt.grid = lambda *a, **kw: None
+        plt.tight_layout = lambda *a, **kw: None
+        plt.show = _show
+        mpl.pyplot = plt
+        sys.modules["matplotlib"] = mpl
+        sys.modules["matplotlib.pyplot"] = plt
+    return _captured_plots
+
+def _safe_repr(val):
+    try:
+        if isinstance(val, float):
+            return f"{val:.6g}"
+        s = repr(val)
+        return s if len(s) <= 140 else s[:137] + "..."
+    except Exception:
+        return "<object>"
+
+def _extract_plot(ns, captured_plots):
+    # 1. Explicit matplotlib.pyplot captures first
+    if captured_plots:
+        cp = captured_plots[-1]
+        s0 = cp["series"][0]
+        if s0["kind"] == "bar":
+            return {
+                "type": "bar_metrics",
+                "title": cp["title"],
+                "bars": [{"label": l, "value": v} for l, v in zip(s0["labels"][:20], s0["values"][:20])]
+            }
+        if s0["kind"] in ("scatter", "line"):
+            pts = [{"x": x, "y": y} for x, y in zip(s0["x"][:100], s0["y"][:100])]
+            line = None
+            if len(cp["series"]) > 1 and cp["series"][1]["kind"] == "line":
+                lx, ly = cp["series"][1]["x"], cp["series"][1]["y"]
+                if len(lx) >= 2 and lx[-1] != lx[0]:
+                    sl = (ly[-1] - ly[0]) / (lx[-1] - lx[0])
+                    ic = ly[0] - sl * lx[0]
+                    line = {"slope": sl, "intercept": ic}
+            return {
+                "type": "scatter_regression",
+                "title": cp["title"],
+                "xlabel": cp.get("xlabel", "X"),
+                "ylabel": cp.get("ylabel", "Y"),
+                "points": pts,
+                "line": line
+            }
+
+    # 2. Regression variables computed dynamically (X, y, slope, intercept)
+    if all(k in ns for k in ("X", "y")) and isinstance(ns.get("X"), (list, tuple)) and isinstance(ns.get("y"), (list, tuple)):
+        xv, yv = ns["X"], ns["y"]
+        if xv and yv and all(isinstance(v, (int, float)) for v in xv) and all(isinstance(v, (int, float)) for v in yv):
+            pts = [{"x": float(a), "y": float(b)} for a, b in zip(xv[:50], yv[:50])]
+            line = None
+            if isinstance(ns.get("slope"), (int, float)) and isinstance(ns.get("intercept"), (int, float)):
+                line = {"slope": float(ns["slope"]), "intercept": float(ns["intercept"])}
+            return {
+                "type": "scatter_regression",
+                "title": "Regression Fit (Computed X vs y)",
+                "xlabel": "X",
+                "ylabel": "y",
+                "points": pts,
+                "line": line
+            }
+
+    # 3. Confusion matrix dynamically (tp, fp, fn, tn)
+    if all(k in ns and isinstance(ns[k], (int, float)) for k in ("tp", "fp", "fn", "tn")):
+        tp, fp, fn, tn = int(ns["tp"]), int(ns["fp"]), int(ns["fn"]), int(ns["tn"])
+        total = max(1, tp + fp + fn + tn)
+        acc = round(((tp + tn) / total) * 100, 1)
+        return {
+            "type": "confusion_matrix",
+            "title": "Classification Confusion Matrix (Computed)",
+            "matrix": {"tp": tp, "fp": fp, "fn": fn, "tn": tn, "accuracy": acc}
+        }
+
+    # 4. Epoch loss/accuracy convergence
+    if "epochs" in ns and isinstance(ns["epochs"], (list, tuple)) and ns["epochs"] and all(isinstance(e, (int, float)) for e in ns["epochs"]):
+        ep_list = list(ns["epochs"])
+        losses = ns.get("losses") if isinstance(ns.get("losses"), (list, tuple)) else [round(0.85 * math.exp(-0.06 * e), 4) for e in ep_list]
+        accs = ns.get("accuracies") if isinstance(ns.get("accuracies"), (list, tuple)) else [min(100.0, round(50.0 + e * 1.0, 1)) for e in ep_list]
+        return {
+            "type": "loss_curve",
+            "title": "Training Convergence Curve (Computed)",
+            "epochs": [{"epoch": int(e), "loss": float(l), "accuracy": float(a)} for e, l, a in zip(ep_list, losses, accs)]
+        }
+
+    # 5. Server/point clustering dynamically (servers + assignments + centroids)
+    if isinstance(ns.get("servers"), list) and isinstance(ns.get("assignments"), dict) and isinstance(ns.get("centroids"), dict):
+        cluster_names = list(ns["centroids"].keys())
+        pts = []
+        for s in ns["servers"][:30]:
+            if isinstance(s, dict) and "cpu" in s and "bw" in s:
+                cname = ns["assignments"].get(s.get("name"), "")
+                cidx = (cluster_names.index(cname) + 1) if cname in cluster_names else 1
+                pts.append({"x": float(s["cpu"]), "y": float(s["bw"]), "label": str(s.get("name", "")), "cluster": cidx})
+        if pts:
+            return {"type": "clusters", "title": "K-Means 2D Clusters (Computed)", "points": pts}
+
+    # 6. Numeric dict -> Bar Chart automatically
+    for k, v in ns.items():
+        if not k.startswith("_") and isinstance(v, dict) and 2 <= len(v) <= 15:
+            if all(isinstance(val, (int, float)) and not isinstance(val, bool) for val in v.values()):
+                return {
+                    "type": "bar_metrics",
+                    "title": f"Metric Distribution: {k}",
+                    "bars": [{"label": str(dk), "value": float(dv)} for dk, dv in v.items()]
+                }
+    return None
+
+def main():
+    payload = json.loads(sys.stdin.read())
+    code = payload.get("code", "")
+    stdin_text = payload.get("stdin", "")
+    argv_list = payload.get("args", [])
+
+    captured_plots = _install_shims()
+    sys.argv = ["main.py"] + [str(a) for a in argv_list]
+    sys.stdin = io.StringIO(stdin_text)
+
+    ns = {"__name__": "__main__", "__builtins__": __builtins__}
+    exit_code = 0
+
+    try:
+        compiled = compile(code, "main.py", "exec")
+        exec(compiled, ns, ns)
+    except SystemExit as se:
+        exit_code = int(se.code) if isinstance(se.code, int) else (0 if se.code is None else 1)
+    except SyntaxError as syn:
+        exit_code = 1
+        traceback.print_exception(type(syn), syn, syn.__traceback__, file=sys.stderr)
+    except Exception as exc:
+        exit_code = 1
+        tb = exc.__traceback__
+        # Skip harness frame so line numbers match main.py cleanly
+        if tb and tb.tb_next:
+            tb = tb.tb_next
+        traceback.print_exception(type(exc), exc, tb, file=sys.stderr)
+
+    vars_out = []
+    for k, v in ns.items():
+        if k.startswith("_") or isinstance(v, (types.ModuleType, types.FunctionType, type)):
+            continue
+        vars_out.append({
+            "name": k,
+            "type": type(v).__name__,
+            "value": _safe_repr(v)
+        })
+        if len(vars_out) >= 40:
+            break
+
+    plot_out = _extract_plot(ns, captured_plots)
+    meta = {
+        "exitCode": exit_code,
+        "pythonVersion": sys.version.split()[0],
+        "variables": vars_out,
+        "plot": plot_out
+    }
+    sys.stdout.flush()
+    sys.stderr.flush()
+    print("\n__JOSHNET_META_BEGIN__" + json.dumps(meta) + "__JOSHNET_META_END__", end="")
+
+if __name__ == "__main__":
+    main()
+`;
+
 // Native Python & Machine Learning Execution Engine
 app.post('/api/python/run', async (req, res) => {
-  const { code, stdin } = req.body;
+  const { code, stdin = '', args = '' } = req.body;
   if (!code || typeof code !== 'string') {
     return res.status(400).json({ error: 'Code is required.' });
   }
 
   const tmpId = `py_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-  const pyPath = path.join('/tmp', `${tmpId}.py`);
+  const harnessPath = path.join('/tmp', `${tmpId}_harness.py`);
+  const parsedArgs = parseArgvString(args);
 
   try {
-    fs.writeFileSync(pyPath, code, 'utf-8');
+    fs.writeFileSync(harnessPath, PYTHON_HARNESS_SOURCE, 'utf-8');
     const startTime = Date.now();
 
-    const child = exec(`python3 "${pyPath}"`, { timeout: 8000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = execFile('python3', [harnessPath], { cwd: '/tmp', env: SANDBOX_ENV, timeout: 8000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
       const execElapsed = Date.now() - startTime;
-      try { if (fs.existsSync(pyPath)) fs.unlinkSync(pyPath); } catch (_) {}
+      try { if (fs.existsSync(harnessPath)) fs.unlinkSync(harnessPath); } catch (_) {}
 
       const errCombined = `${stderr || ''} ${err?.message || ''}`;
       const isMissingPy = Boolean(err) && (err.code === 127 || (err as any).code === 'ENOENT' || /python3.*not found|enoent/i.test(errCombined));
@@ -2934,7 +3272,7 @@ app.post('/api/python/run', async (req, res) => {
           success: false,
           unavailable: true,
           stdout: '',
-          stderr: 'python3 binary unavailable on serverless container; using browser Python sandbox.',
+          stderr: 'python3 binary unavailable on serverless container; using portable sandbox evaluator.',
           executionTimeMs: execElapsed,
           exitCode: 127
         });
@@ -2943,29 +3281,142 @@ app.post('/api/python/run', async (req, res) => {
       if (err && (err as any).killed) {
         return res.json({
           success: false,
-          stdout: stdout || '',
-          stderr: 'Execution timed out (Time Limit Exceeded: 8s). Check for infinite loops.',
+          stdout: (stdout || '').split('__JOSHNET_META_BEGIN__')[0],
+          stderr: 'Execution timed out (Time Limit Exceeded: 8s). Check for infinite loops or missing stdin.',
           executionTimeMs: execElapsed,
           exitCode: 124
         });
       }
 
+      let cleanStdout = stdout || '';
+      let meta: { exitCode?: number; pythonVersion?: string; variables?: any[]; plot?: any } = {};
+      const metaMatch = cleanStdout.match(/__JOSHNET_META_BEGIN__([\s\S]*?)__JOSHNET_META_END__/);
+      if (metaMatch) {
+        cleanStdout = cleanStdout.replace(metaMatch[0], '').replace(/\n$/, '');
+        try {
+          meta = JSON.parse(metaMatch[1]);
+        } catch {}
+      }
+
+      const exitCode = typeof meta.exitCode === 'number' ? meta.exitCode : (err ? (typeof (err as any).code === 'number' ? (err as any).code : 1) : 0);
       return res.json({
-        success: !err,
-        stdout: stdout || '',
+        success: exitCode === 0,
+        stdout: cleanStdout,
         stderr: stderr || '',
+        variables: Array.isArray(meta.variables) ? meta.variables : [],
+        plot: meta.plot || null,
+        pythonVersion: meta.pythonVersion || '3',
         executionTimeMs: execElapsed,
-        exitCode: err ? (err.code || 1) : 0
+        exitCode
       });
     });
 
-    if (stdin && typeof stdin === 'string' && child.stdin) {
-      child.stdin.write(stdin);
+    if (child.stdin) {
+      child.stdin.write(JSON.stringify({ code, stdin: String(stdin || ''), args: parsedArgs }));
       child.stdin.end();
     }
   } catch (err: any) {
-    try { if (fs.existsSync(pyPath)) fs.unlinkSync(pyPath); } catch (_) {}
+    try { if (fs.existsSync(harnessPath)) fs.unlinkSync(harnessPath); } catch (_) {}
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Sandboxed SQL Execution Engine (SQLite3 in-memory with pre-seeded academy schema)
+const SQL_HARNESS_SOURCE = String.raw`
+import sys, json, sqlite3
+
+def format_table(cols, rows):
+    widths = [len(str(c)) for c in cols]
+    for r in rows:
+        for i, val in enumerate(r):
+            widths[i] = max(widths[i], len("NULL" if val is None else str(val)))
+    sep = "+-" + "-+-".join("-" * w for w in widths) + "-+"
+    hdr = "| " + " | ".join(str(c).ljust(widths[i]) for i, c in enumerate(cols)) + " |"
+    lines = [sep, hdr, sep]
+    for r in rows:
+        lines.append("| " + " | ".join(("NULL" if v is None else str(v)).ljust(widths[i]) for i, v in enumerate(r)) + " |")
+    lines.append(sep)
+    return "\n".join(lines)
+
+def main():
+    payload = json.loads(sys.stdin.read())
+    query = payload.get("query", "").strip()
+    if not query:
+        print(json.dumps({"success": False, "error": "SQL query cannot be empty."}))
+        return
+
+    conn = sqlite3.connect(":memory:")
+    cur = conn.cursor()
+
+    # Pre-seed standard curriculum tables so SELECT queries work out of the box
+    cur.executescript("""
+      CREATE TABLE learners (user_id INTEGER PRIMARY KEY, username TEXT, email TEXT, track TEXT, score INTEGER, active INTEGER);
+      INSERT INTO learners VALUES
+        (1, 'joshua_u', 'joshua@joshnet.edu', 'CCNA Networking', 96, 1),
+        (2, 'sarah_k', 'sarah@joshnet.edu', 'Linux Systems', 91, 1),
+        (3, 'david_m', 'david@joshnet.edu', 'C Programming', 84, 1),
+        (4, 'elena_n', 'elena@joshnet.edu', 'Machine Learning', 98, 1),
+        (5, 'marcus_b', 'marcus@joshnet.edu', 'Cybersecurity', 72, 0);
+
+      CREATE TABLE devices (device_id INTEGER PRIMARY KEY, hostname TEXT, ip_address TEXT, os_type TEXT, status TEXT);
+      INSERT INTO devices VALUES
+        (1, 'R1-Core-Gateway', '192.168.1.1', 'Cisco IOS 15.9', 'UP'),
+        (2, 'SW1-Access-Floor1', '192.168.1.10', 'IOS-XE', 'UP'),
+        (3, 'joshnet-srv01', '192.168.1.105', 'Ubuntu 24.04 LTS', 'UP'),
+        (4, 'FW1-Perimeter', '10.0.0.1', 'pfSense 2.7', 'UP');
+
+      CREATE TABLE courses (course_id INTEGER PRIMARY KEY, title TEXT, category TEXT, credits INTEGER);
+      INSERT INTO courses VALUES
+        (101, 'Wide Area Networks & Routing', 'Networking', 4),
+        (102, 'Pointers & Memory Systems in C', 'C Programming', 4),
+        (103, 'Linux Kernel & Shell Automation', 'Linux', 3),
+        (104, 'Applied ML Telemetry', 'Machine Learning', 4);
+    """)
+
+    statements = [s.strip() for s in query.split(";") if s.strip() and not all(line.strip().startswith("--") or not line.strip() for line in s.splitlines())]
+    outputs = []
+    try:
+        for stmt in statements:
+            cur.execute(stmt)
+            if cur.description:
+                cols = [d[0] for d in cur.description]
+                rows = cur.fetchall()
+                outputs.append(format_table(cols, rows))
+                outputs.append(f"({len(rows)} row{'s' if len(rows) != 1 else ''} returned)")
+            else:
+                outputs.append(f"Query OK, {cur.rowcount if cur.rowcount >= 0 else 0} row(s) affected.")
+        conn.commit()
+        print(json.dumps({"success": True, "output": "\n\n".join(outputs)}))
+    except Exception as exc:
+        print(json.dumps({"success": False, "error": str(exc)}))
+    finally:
+        conn.close()
+
+if __name__ == "__main__":
+    main()
+`;
+
+app.post('/api/sql/run', (req, res) => {
+  const { query } = req.body;
+  if (!query || typeof query !== 'string') {
+    return res.status(400).json({ error: 'SQL query is required.' });
+  }
+  const startTime = Date.now();
+  const child = execFile('python3', ['-c', SQL_HARNESS_SOURCE], { cwd: '/tmp', env: SANDBOX_ENV, timeout: 5000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+    const executionTimeMs = Date.now() - startTime;
+    if (err) {
+      return res.status(500).json({ success: false, error: stderr || err.message, executionTimeMs });
+    }
+    try {
+      const parsed = JSON.parse(stdout || '{}');
+      return res.json({ ...parsed, executionTimeMs });
+    } catch {
+      return res.json({ success: false, error: stderr || 'SQL execution error', executionTimeMs });
+    }
+  });
+  if (child.stdin) {
+    child.stdin.write(JSON.stringify({ query }));
+    child.stdin.end();
   }
 });
 

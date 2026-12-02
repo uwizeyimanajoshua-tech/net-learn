@@ -897,21 +897,24 @@ export default function App() {
           )}
 
           {activeTab === 'linux_sim' && (
-            <div className="space-y-6 animate-fade-in text-left">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-5 animate-fade-in text-left">
+              <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b ${
+                darkMode ? 'border-slate-800' : 'border-slate-200'
+              }`}>
                 <div>
-                  <h1 className={`font-display text-2xl sm:text-3xl font-black tracking-tight ${darkMode ? 'text-white' : 'text-gray-900'}`}>
+                  <h1 className={`font-display text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                     Linux OS Terminal Simulator
                   </h1>
-                  <p className="text-xs text-gray-500 font-semibold uppercase tracking-wider mt-0.5">
-                    Ubuntu 24.04 LTS environment with interactive bash commands, filesystem navigation, nginx log auditing, and system telemetry
+                  <p className={`text-xs mt-1 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Interactive Ubuntu 24.04 shell with chained commands, pipelines, Nginx log inspection, and live GCC/Python execution
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => handleNavigateToSection('documents', 'Linux')}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-hover transition-all cursor-pointer shadow-sm shrink-0"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-hover transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  View Linux Curriculum &gt;
+                  Open Linux Curriculum
                 </button>
               </div>
               <LinuxSimulator darkMode={darkMode} />
@@ -919,21 +922,24 @@ export default function App() {
           )}
 
           {activeTab === 'python_sim' && (
-            <div className="space-y-6 animate-fade-in text-left">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-5 animate-fade-in text-left">
+              <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b ${
+                darkMode ? 'border-slate-800' : 'border-slate-200'
+              }`}>
                 <div>
-                  <h1 className={`font-display text-2xl sm:text-3xl font-black tracking-tight ${darkMode ? 'text-white' : 'text-gray-900'}`}>
-                    Python & Machine Learning Execution Simulator
+                  <h1 className={`font-display text-2xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    Python &amp; Machine Learning Simulator
                   </h1>
-                  <p className="text-xs text-gray-500 font-semibold uppercase tracking-wider mt-0.5">
-                    Write and execute Python 3.12, train linear regressions, plot scatter charts, inspect confusion matrices, and evaluate neural net convergence
+                  <p className={`text-xs mt-1 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Execute CPython 3 scripts, inspect live memory variables, train regression models, and render interactive charts
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => handleNavigateToSection('documents', 'Machine Learning')}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-white hover:bg-brand-primary-hover transition-all cursor-pointer shadow-sm shrink-0"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary-hover transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  View ML Curriculum &gt;
+                  Open ML Curriculum
                 </button>
               </div>
               <PythonSimulator darkMode={darkMode} initialTemplateId="ml_regression" />

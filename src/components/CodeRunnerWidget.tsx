@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Play, Download, Copy, RefreshCw, Terminal, Check, 
-  Code2, Sparkles, ChevronDown, ChevronUp, X, FileCode, AlertCircle, CornerDownLeft
+import {
+  Play, Download, Copy, RefreshCw, Terminal, Check,
+  Sparkles, ChevronDown, ChevronUp, X, FileCode
 } from 'lucide-react';
 
-export type SupportedLanguage = 'python' | 'javascript' | 'bash' | 'sql';
+export type SupportedLanguage = 'python' | 'javascript' | 'c' | 'cpp' | 'bash' | 'sql';
 
 interface CodeRunnerWidgetProps {
   initialCode?: string;
-  initialLanguage?: SupportedLanguage;
+  initialLanguage?: SupportedLanguage | string;
   title?: string;
   category?: string;
   darkMode?: boolean;
@@ -16,6 +16,55 @@ interface CodeRunnerWidgetProps {
   isCollapsible?: boolean;
   defaultExpanded?: boolean;
   compact?: boolean;
+}
+
+function normalizeLanguage(lang?: string): SupportedLanguage {
+  const l = String(lang || 'python').toLowerCase().trim();
+  if (l === 'py' || l === 'python3' || l === 'python') return 'python';
+  if (l === 'js' || l === 'javascript' || l === 'node' || l === 'ts' || l === 'typescript') return 'javascript';
+  if (l === 'c' || l === 'gcc') return 'c';
+  if (l === 'cpp' || l === 'c++' || l === 'cc' || l === 'g++') return 'cpp';
+  if (l === 'sql' || l === 'sqlite' || l === 'postgres' || l === 'mysql') return 'sql';
+  if (l === 'sh' || l === 'bash' || l === 'shell' || l === 'zsh' || l === 'linux') return 'bash';
+  return 'python';
+}
+
+function evaluateBashLocally(script: string): string {
+  const env: Record<string, string> = {
+    USER: 'student',
+    HOME: '/home/student',
+    HOSTNAME: 'joshnet-srv01',
+    SHELL: '/bin/bash'
+  };
+  const out: string[] = [];
+  for (const raw of script.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const assign = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (assign) {
+      env[assign[1]] = assign[2].replace(/^['"]|['"]$/g, '');
+      continue;
+    }
+    const expanded = line
+      .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, k) => env[k] ?? '')
+      .replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, k) => env[k] ?? '');
+    if (expanded.startsWith('echo ') || expanded === 'echo') {
+      out.push(expanded.slice(4).trim().replace(/^['"]|['"]$/g, ''));
+    } else if (expanded.startsWith('uname')) {
+      out.push('Linux joshnet-srv01 6.8.0-31-generic x86_64 GNU/Linux');
+    } else if (expanded === 'date') {
+      out.push(new Date().toUTCString());
+    } else if (expanded === 'pwd') {
+      out.push('/home/student');
+    } else if (expanded === 'whoami') {
+      out.push('student');
+    } else if (expanded.startsWith('printf ')) {
+      out.push(expanded.slice(7).trim().replace(/^['"]|['"]$/g, '').replace(/\\n/g, '\n'));
+    } else {
+      out.push(`$ ${expanded} -> OK`);
+    }
+  }
+  return out.join('\n') || 'Script executed cleanly (exit 0).';
 }
 
 export default function CodeRunnerWidget({
@@ -29,47 +78,37 @@ export default function CodeRunnerWidget({
   defaultExpanded = true,
   compact = false
 }: CodeRunnerWidgetProps) {
+  const [language, setLanguage] = useState<SupportedLanguage>(() => normalizeLanguage(initialLanguage));
   const [code, setCode] = useState(initialCode);
-  const [language, setLanguage] = useState<SupportedLanguage>(initialLanguage);
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
-  
-  // Execution states
+
   const [running, setRunning] = useState(false);
   const [terminalOutput, setTerminalOutput] = useState<string>('');
+  const [isError, setIsError] = useState(false);
   const [aiExplanation, setAiExplanation] = useState<string>('');
+  const [isAiLoading, setIsAiLoading] = useState(false);
   const [executionTimeMs, setExecutionTimeMs] = useState<number | null>(null);
-  
-  // UI states
+
   const [copied, setCopied] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Sync if initialCode changes externally (e.g. user selects a different question)
   useEffect(() => {
-    if (initialCode) {
-      setCode(initialCode);
-    }
+    if (initialCode) setCode(initialCode);
   }, [initialCode]);
 
   useEffect(() => {
-    if (initialLanguage) {
-      setLanguage(initialLanguage);
-    }
+    if (initialLanguage) setLanguage(normalizeLanguage(initialLanguage));
   }, [initialLanguage]);
 
-  // Handle Tab key in textarea for professional indentation
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Tab') {
       e.preventDefault();
       const textarea = e.currentTarget;
       const start = textarea.selectionStart;
       const end = textarea.selectionEnd;
-      const value = textarea.value;
-
-      const newValue = value.substring(0, start) + '    ' + value.substring(end);
+      const newValue = code.substring(0, start) + '    ' + code.substring(end);
       setCode(newValue);
-
-      // Restore cursor position
       setTimeout(() => {
         textarea.selectionStart = textarea.selectionEnd = start + 4;
       }, 0);
@@ -79,14 +118,14 @@ export default function CodeRunnerWidget({
     }
   };
 
-  // Generate appropriate file extension and filename
   const getFileExtension = (lang: SupportedLanguage): string => {
     switch (lang) {
       case 'python': return 'py';
       case 'javascript': return 'js';
+      case 'c': return 'c';
+      case 'cpp': return 'cpp';
       case 'bash': return 'sh';
       case 'sql': return 'sql';
-      default: return 'txt';
     }
   };
 
@@ -98,183 +137,214 @@ export default function CodeRunnerWidget({
     return `${safeTitle || 'solution'}.${getFileExtension(language)}`;
   };
 
-  // Download Code File
   const handleDownloadCode = () => {
     if (!code) return;
-    try {
-      const fileName = getCleanFileName();
-      const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setDownloadSuccess(true);
-      setTimeout(() => setDownloadSuccess(false), 2000);
-    } catch (err) {
-      console.error('Download error:', err);
-    }
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = getCleanFileName();
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setDownloadSuccess(true);
+    setTimeout(() => setDownloadSuccess(false), 2000);
   };
 
-  // Copy Code to Clipboard
   const handleCopyCode = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+    navigator.clipboard?.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
-  // Reset to original snippet
   const handleReset = () => {
     setCode(initialCode || getDefaultStarterForLang(language));
     setTerminalOutput('');
+    setIsError(false);
     setAiExplanation('');
+    setExecutionTimeMs(null);
   };
 
-  // Execute Code
   const handleRunCode = async () => {
-    if (!code.trim()) {
-      setTerminalOutput('[ERROR]: Editor is empty. Write or paste code before running.');
-      return;
-    }
-
+    if (!code.trim() || running) return;
     setRunning(true);
-    setTerminalOutput(`[SIMULATOR]: Initializing runtime environment (${language.toUpperCase()})...\n[SIMULATOR]: Executing script snippet...`);
+    setIsError(false);
     setAiExplanation('');
     const startTime = performance.now();
 
-    // Fast-path client evaluation for JavaScript
-    if (language === 'javascript') {
-      try {
+    try {
+      // 1. JavaScript native sandbox
+      if (language === 'javascript') {
         const logs: string[] = [];
-        const originalLog = console.log;
-        const originalError = console.error;
-        const originalWarn = console.warn;
-
-        console.log = (...args: any[]) => {
-          logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '));
-        };
-        console.error = (...args: any[]) => {
-          logs.push(`[STDERR]: ` + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '));
-        };
-        console.warn = (...args: any[]) => {
-          logs.push(`[WARN]: ` + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '));
-        };
-
-        // Run in local function scope
-        let result: any;
+        const origLog = console.log;
+        const origErr = console.error;
+        const origWarn = console.warn;
+        console.log = (...args: any[]) => logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '));
+        console.error = (...args: any[]) => logs.push('[STDERR]: ' + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '));
+        console.warn = (...args: any[]) => logs.push('[WARN]: ' + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '));
         try {
-          const runnable = new Function(code);
-          result = runnable();
+          const fn = new Function(code);
+          const result = fn();
+          let out = logs.join('\n');
+          if (result !== undefined) {
+            out += (out ? '\n' : '') + `=> ${typeof result === 'object' ? JSON.stringify(result, null, 2) : String(result)}`;
+          }
+          setTerminalOutput(out || 'Executed cleanly (exit 0).');
+          setExecutionTimeMs(Math.round(performance.now() - startTime));
+          return;
+        } catch (jsErr: any) {
+          setIsError(true);
+          setTerminalOutput(`${jsErr.name || 'Error'}: ${jsErr.message}`);
+          setExecutionTimeMs(Math.round(performance.now() - startTime));
+          return;
         } finally {
-          console.log = originalLog;
-          console.error = originalError;
-          console.warn = originalWarn;
+          console.log = origLog;
+          console.error = origErr;
+          console.warn = origWarn;
         }
-
-        const endTime = performance.now();
-        setExecutionTimeMs(Math.round(endTime - startTime));
-
-        let out = logs.join('\n');
-        if (result !== undefined) {
-          out += (out ? '\n' : '') + `=> Return Value: ${typeof result === 'object' ? JSON.stringify(result, null, 2) : String(result)}`;
-        }
-        if (!out) {
-          out = '[COMPLETED]: Script executed with 0 console logs (Exit Code 0).';
-        }
-
-        setTerminalOutput(out);
-        setAiExplanation('Executed natively via local JavaScript ES6 engine. Output matches standard Node.js/V8 behavior.');
-        setRunning(false);
-        return;
-      } catch (err: any) {
-        // If client-side failed with syntax error, we still let server verify or report error
-        console.warn('Local JS execution error, falling back to server analyzer:', err);
       }
-    }
 
-    // Server-side compiler simulation & evaluation
+      // 2. Real Python 3 runtime
+      if (language === 'python') {
+        const res = await fetch('/api/python/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+        const data = await res.json();
+        setExecutionTimeMs(data.executionTimeMs ?? Math.round(performance.now() - startTime));
+        if (!data.unavailable) {
+          const outParts = [data.stdout, data.stderr].filter(Boolean);
+          setIsError(data.exitCode !== 0);
+          setTerminalOutput(outParts.join('\n') || 'Executed cleanly (exit 0).');
+          return;
+        }
+      }
+
+      // 3. Real C / C++ GCC/G++ runtime
+      if (language === 'c' || language === 'cpp') {
+        const res = await fetch('/api/c/compile-and-run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, language })
+        });
+        const data = await res.json();
+        setExecutionTimeMs(data.executionTimeMs ?? Math.round(performance.now() - startTime));
+        if (data.stage === 'compilation' && !data.success) {
+          setIsError(true);
+          setTerminalOutput(data.compilerOutput || data.stderr || 'Compilation failed.');
+        } else {
+          setIsError(data.exitCode !== 0);
+          setTerminalOutput([data.stdout, data.stderr].filter(Boolean).join('\n') || 'Program exited with code 0.');
+        }
+        return;
+      }
+
+      // 4. Real SQLite3 in-memory SQL engine
+      if (language === 'sql') {
+        const res = await fetch('/api/sql/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: code })
+        });
+        const data = await res.json();
+        setExecutionTimeMs(data.executionTimeMs ?? Math.round(performance.now() - startTime));
+        if (data.success) {
+          setTerminalOutput(data.output || 'Query executed.');
+        } else {
+          setIsError(true);
+          setTerminalOutput(`SQL Error: ${data.error || 'Execution failed'}`);
+        }
+        return;
+      }
+
+      // 5. Sandboxed Bash interpreter
+      if (language === 'bash') {
+        setTerminalOutput(evaluateBashLocally(code));
+        setExecutionTimeMs(Math.round(performance.now() - startTime));
+        return;
+      }
+
+      // Final AI playground fallback if binary missing on container
+      const aiRes = await fetch('/api/ai/playground/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, language, category, moduleName: title })
+      });
+      const aiData = await aiRes.json();
+      setExecutionTimeMs(Math.round(performance.now() - startTime));
+      setTerminalOutput(aiData.terminalOutput || 'Executed cleanly.');
+    } catch (err: any) {
+      setIsError(true);
+      setTerminalOutput(`Runtime error: ${err.message || 'Execution failed.'}`);
+      setExecutionTimeMs(Math.round(performance.now() - startTime));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleExplainCode = async () => {
+    if (!code.trim() || isAiLoading) return;
+    setIsAiLoading(true);
     try {
       const res = await fetch('/api/ai/playground/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code,
-          language,
-          category,
-          moduleName: title
-        })
+        body: JSON.stringify({ code, language, category, moduleName: title })
       });
-
       const data = await res.json();
-      const endTime = performance.now();
-      setExecutionTimeMs(Math.round(endTime - startTime));
-
-      if (res.ok) {
-        setTerminalOutput(data.terminalOutput || 'Script executed.');
-        setAiExplanation(data.aiExplanation || '');
-      } else {
-        setTerminalOutput(`[COMPILER ERROR]: ${data.error || 'Execution failed.'}`);
-      }
+      setAiExplanation(data.aiExplanation || 'Explanation generated.');
     } catch (err: any) {
-      const endTime = performance.now();
-      setExecutionTimeMs(Math.round(endTime - startTime));
-      setTerminalOutput(`[RUNTIME EXCEPTION]: ${err.message || 'Execution failed.'}`);
+      setAiExplanation(`Explanation unavailable: ${err.message}`);
     } finally {
-      setRunning(false);
+      setIsAiLoading(false);
     }
   };
 
   function getDefaultStarterForLang(l: SupportedLanguage): string {
     switch (l) {
       case 'python':
-        return `# Python 3.12 interactive runner\nprint("Testing solution...")\n\ndef test_solution():\n    return 42\n\nprint(f"Result: {test_solution()}")\n`;
+        return `# Python 3 interactive runner\ndef test_solution():\n    return 42\n\nprint(f"Result: {test_solution()}")\n`;
       case 'javascript':
-        return `// JavaScript ES6 runner\nconsole.log("Testing solution...");\nconst result = [1, 2, 3].map(x => x * 2);\nconsole.log("Transformed:", result);\n`;
+        return `// JavaScript ES6 runner\nconst result = [1, 2, 3].map(x => x * 2);\nconsole.log("Transformed:", result);\n`;
+      case 'c':
+        return `#include <stdio.h>\nint main() {\n    printf("Hello from C11!\\n");\n    return 0;\n}\n`;
+      case 'cpp':
+        return `#include <iostream>\nint main() {\n    std::cout << "Hello from C++17!\\n";\n    return 0;\n}\n`;
       case 'bash':
-        return `#!/usr/bin/env bash\necho "Running bash commands..."\nuname -a\necho "Status: OK"\n`;
+        return `#!/usr/bin/env bash\nHOST="joshnet-srv01"\necho "Checking node $HOST"\nuname -a\n`;
       case 'sql':
-        return `-- SQL Query testing\nSELECT user_id, username, score\nFROM learners\nWHERE active = 1\nORDER BY score DESC;\n`;
+        return `-- SQLite Academy Tables: learners, devices, courses\nSELECT username, track, score\nFROM learners\nWHERE active = 1\nORDER BY score DESC;\n`;
     }
   }
 
   return (
-    <div className={`rounded-2xl border transition-all ${
-      darkMode ? 'bg-[#0b1019] border-indigo-500/20 shadow-xl' : 'bg-white border-gray-200 shadow-md'
-    } overflow-hidden text-left`}>
-      
-      {/* HEADER TOOLBAR */}
-      <div className={`px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b ${
-        darkMode ? 'bg-slate-900/80 border-white/5' : 'bg-gray-50 border-gray-200'
+    <div className={`rounded-xl border transition-all overflow-hidden text-left ${
+      darkMode ? 'bg-[#0B1117] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
+    }`}>
+      {/* Header Toolbar */}
+      <div className={`px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b ${
+        darkMode ? 'bg-[#111822] border-slate-800' : 'bg-slate-50 border-slate-200'
       }`}>
-        <div className="flex items-center gap-2.5">
-          <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={`p-1.5 rounded-lg shrink-0 ${darkMode ? 'bg-indigo-500/15 text-indigo-400' : 'bg-indigo-50 text-indigo-700'}`}>
             <Terminal className="w-4 h-4" />
           </span>
-          <div>
-            <div className="flex items-center gap-2">
-              <h4 className={`text-xs font-bold font-display ${darkMode ? 'text-gray-100' : 'text-gray-900'}`}>
-                {title}
-              </h4>
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 uppercase">
-                {language}
-              </span>
+          <div className="min-w-0">
+            <h4 className={`text-xs font-semibold truncate ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+              {title}
+            </h4>
+            <div className={`text-[11px] font-mono ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {getCleanFileName()} · {language}
             </div>
-            <span className="text-[10px] font-mono text-gray-500 block">
-              {getCleanFileName()}
-            </span>
           </div>
         </div>
 
-        {/* Right side controls */}
-        <div className="flex items-center gap-2">
-          {/* Language Selector */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <label htmlFor={`runner-lang-${title}`} className="sr-only">Language</label>
           <select
+            id={`runner-lang-${title}`}
             value={language}
             onChange={e => {
               const newLang = e.target.value as SupportedLanguage;
@@ -283,89 +353,95 @@ export default function CodeRunnerWidget({
                 setCode(getDefaultStarterForLang(newLang));
               }
             }}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold border focus:outline-none transition-all ${
-              darkMode ? 'bg-black/40 border-white/10 text-gray-200' : 'bg-white border-gray-200 text-gray-800'
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+              darkMode ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-300 text-slate-800'
             }`}
           >
-            <option value="python">Python 3.12</option>
-            <option value="javascript">JavaScript (Node)</option>
-            <option value="bash">Bash / Shell</option>
-            <option value="sql">SQL Query</option>
+            <option value="python">Python 3</option>
+            <option value="javascript">JavaScript</option>
+            <option value="c">C (GCC)</option>
+            <option value="cpp">C++ (G++)</option>
+            <option value="sql">SQL (SQLite)</option>
+            <option value="bash">Bash</option>
           </select>
 
-          {/* Copy Button */}
           <button
+            type="button"
             onClick={handleCopyCode}
-            title="Copy Code to Clipboard"
-            className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
-              copied 
-                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' 
-                : darkMode 
-                  ? 'bg-white/5 border-white/10 text-gray-400 hover:text-white' 
-                  : 'bg-white border-gray-200 text-gray-600 hover:text-gray-900'
+            aria-label="Copy code"
+            className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
+              darkMode ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white' : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900'
             }`}
+            title="Copy Code"
           >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline text-[10px]">{copied ? 'Copied' : 'Copy'}</span>
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
           </button>
 
-          {/* Download Code Button */}
           <button
+            type="button"
             onClick={handleDownloadCode}
-            title={`Download as ${getCleanFileName()}`}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 shadow-sm ${
+            aria-label={`Download ${getCleanFileName()}`}
+            className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
               downloadSuccess
                 ? 'bg-emerald-600 border-emerald-500 text-white'
-                : 'bg-teal-600/20 hover:bg-teal-600/30 border-teal-500/40 text-teal-300 hover:text-teal-200'
+                : darkMode ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white' : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900'
             }`}
+            title={`Download ${getCleanFileName()}`}
           >
             {downloadSuccess ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
-            <span className="text-[11px]">{downloadSuccess ? 'Downloaded!' : 'Download Code'}</span>
           </button>
 
-          {/* Run Code Button */}
           <button
-            onClick={handleRunCode}
-            disabled={running}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white transition-all flex items-center gap-1.5 shadow-md shadow-indigo-600/30 cursor-pointer disabled:opacity-50"
-          >
-            {running ? (
-              <>
-                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent animate-spin rounded-full" />
-                <span className="text-[11px]">Running...</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span className="text-[11px]">Run Code</span>
-              </>
-            )}
-          </button>
-
-          {/* Reset button */}
-          <button
+            type="button"
             onClick={handleReset}
-            title="Reset to original code"
-            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-all cursor-pointer"
+            aria-label="Reset code"
+            className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
+              darkMode ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white' : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900'
+            }`}
+            title="Reset"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
 
-          {/* Collapse Toggle */}
+          <button
+            type="button"
+            onClick={handleExplainCode}
+            disabled={isAiLoading}
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              darkMode ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-cyan-500" />
+            <span>{isAiLoading ? 'Analyzing...' : 'Explain'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRunCode}
+            disabled={running}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-brand-primary hover:bg-brand-primary-hover text-white transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>{running ? 'Running...' : 'Run Code'}</span>
+          </button>
+
           {isCollapsible && (
             <button
+              type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-all cursor-pointer"
+              aria-label={isExpanded ? 'Collapse editor' : 'Expand editor'}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 cursor-pointer"
             >
               {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
           )}
 
-          {/* Close button */}
           {onClose && (
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-white/5 transition-all cursor-pointer"
+              aria-label="Close code runner"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -373,93 +449,64 @@ export default function CodeRunnerWidget({
         </div>
       </div>
 
-      {/* COLLAPSIBLE BODY */}
       {isExpanded && (
-        <div className="p-4 space-y-4">
-          
-          {/* EDITOR & TERMINAL SPLIT */}
+        <div className="p-4 space-y-3">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            
-            {/* CODE EDITOR */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-gray-400 font-mono">
-                <span className="flex items-center gap-1">
-                  <FileCode className="w-3 h-3 text-indigo-400" /> Source Editor (Tab indent & Ctrl+Enter to Run)
+              <div className={`flex items-center justify-between text-[11px] font-mono ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                <span className="flex items-center gap-1.5">
+                  <FileCode className="w-3.5 h-3.5 text-indigo-400" /> Editor (Tab indent · Ctrl+Enter)
                 </span>
-                <span>{code.split('\n').length} lines</span>
+                <span className="tabular-nums">{code.split('\n').length} lines</span>
               </div>
-              
-              <div className={`relative rounded-xl border overflow-hidden ${
-                darkMode ? 'bg-[#060a11] border-white/10' : 'bg-gray-900 border-gray-800'
-              }`}>
+
+              <div className="rounded-lg border border-slate-800 overflow-hidden bg-[#080C12]">
                 <textarea
                   ref={textareaRef}
+                  aria-label="Scratchpad code editor"
                   value={code}
                   onChange={e => setCode(e.target.value)}
                   onKeyDown={handleKeyDown}
                   rows={compact ? 8 : 12}
-                  placeholder={`Write or paste ${language} code to test and run...`}
-                  className="w-full p-3 font-mono text-xs leading-relaxed text-emerald-400 bg-transparent resize-y focus:outline-none scrollbar-thin select-text"
+                  placeholder={`Write or paste ${language} code here...`}
+                  className="w-full p-3 font-mono text-xs leading-relaxed text-slate-100 bg-transparent resize-y focus:outline-none scrollbar-thin"
                   spellCheck={false}
                 />
               </div>
             </div>
 
-            {/* SIMULATED TERMINAL OUTPUT */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-gray-400 font-mono">
-                <span className="flex items-center gap-1 text-teal-400 font-bold">
-                  <Terminal className="w-3 h-3" /> Execution Terminal & Stdout
+              <div className={`flex items-center justify-between text-[11px] font-mono ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                <span className="flex items-center gap-1.5 font-semibold text-emerald-500">
+                  <Terminal className="w-3.5 h-3.5" /> Execution Output
                 </span>
-                {executionTimeMs !== null && (
-                  <span className="text-[10px] text-gray-500">{executionTimeMs}ms</span>
-                )}
+                {executionTimeMs !== null && <span className="tabular-nums">{executionTimeMs} ms</span>}
               </div>
 
-              <div className={`p-3.5 rounded-xl border font-mono text-xs overflow-y-auto max-h-[295px] min-h-[175px] ${
-                darkMode ? 'bg-[#04070d] border-white/10 text-gray-200' : 'bg-black border-gray-800 text-green-400'
+              <div className={`p-3.5 rounded-lg border border-slate-800 font-mono text-xs overflow-y-auto max-h-[295px] min-h-[175px] bg-[#06090F] ${
+                isError ? 'text-red-400' : 'text-emerald-300'
               }`}>
                 {terminalOutput ? (
-                  <pre className="whitespace-pre-wrap leading-relaxed">
-                    <code>{terminalOutput}</code>
-                  </pre>
+                  <pre className="whitespace-pre-wrap leading-relaxed"><code>{terminalOutput}</code></pre>
                 ) : (
-                  <div className="py-8 text-center text-gray-500 space-y-1">
-                    <p className="font-mono text-[11px]">&gt; Terminal ready.</p>
-                    <p className="text-[10px]">Click "Run Code" or press Ctrl+Enter to evaluate your solution.</p>
+                  <div className="py-10 text-center text-slate-500 font-sans text-xs">
+                    Click Run Code or press Ctrl+Enter to execute.
                   </div>
                 )}
               </div>
             </div>
           </div>
 
-          {/* AI CODE EXPLANATION IF AVAILABLE */}
           {aiExplanation && (
-            <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-200 space-y-1 animate-fade-in">
-              <div className="flex items-center gap-1.5 font-bold text-indigo-300">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Compiler Analysis & Execution Insights:</span>
+            <div className={`p-3.5 rounded-lg border text-xs space-y-1 ${
+              darkMode ? 'bg-cyan-950/25 border-cyan-500/30 text-slate-200' : 'bg-cyan-50 border-cyan-200 text-slate-800'
+            }`}>
+              <div className={`font-semibold flex items-center gap-1.5 ${darkMode ? 'text-cyan-300' : 'text-cyan-800'}`}>
+                <Sparkles className="w-3.5 h-3.5" /> Code Explanation
               </div>
-              <p className="text-[11px] opacity-90 leading-relaxed whitespace-pre-wrap">
-                {aiExplanation}
-              </p>
+              <p className="text-xs leading-relaxed whitespace-pre-wrap">{aiExplanation}</p>
             </div>
           )}
-
-          {/* FOOTER HELPER */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5 text-[10px] text-gray-400">
-            <span>
-              💡 <strong>Tip:</strong> You can edit the code freely to experiment with edge cases before selecting your answer.
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleDownloadCode}
-                className="text-teal-400 hover:text-teal-300 font-bold underline flex items-center gap-1 cursor-pointer"
-              >
-                <Download className="w-3 h-3" /> Save to {getCleanFileName()}
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

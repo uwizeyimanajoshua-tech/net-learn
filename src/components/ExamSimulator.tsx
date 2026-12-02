@@ -1244,20 +1244,26 @@ export default function ExamSimulator({
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
                               reviewCodeRunner[q.id]
                                 ? 'bg-indigo-600 border-indigo-500 text-white'
-                                : 'bg-indigo-500/10 hover:bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
+                                : (darkMode
+                                    ? 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/30 text-indigo-300'
+                                    : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700')
                             }`}
                           >
                             <Terminal className="w-3.5 h-3.5" />
-                            <span>{reviewCodeRunner[q.id] ? 'Hide Solution Sandbox' : '💻 Run Solution Code in Sandbox'}</span>
+                            <span>{reviewCodeRunner[q.id] ? 'Hide Solution Sandbox' : 'Run Solution in Sandbox'}</span>
                           </button>
                           
                           <button
                             type="button"
                             onClick={() => handleDownloadQuestionCode(q, idx, activeQuiz.category)}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold border border-teal-500/30 bg-teal-500/10 hover:bg-teal-500/20 text-teal-300 transition-all cursor-pointer flex items-center gap-1.5"
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                              darkMode
+                                ? 'border-teal-500/30 bg-teal-500/15 hover:bg-teal-500/25 text-teal-300'
+                                : 'border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800'
+                            }`}
                           >
                             <Download className="w-3.5 h-3.5" />
-                            <span>📥 Download Solution Code</span>
+                            <span>Download Solution Code</span>
                           </button>
                         </div>
 
