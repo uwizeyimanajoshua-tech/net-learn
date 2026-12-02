@@ -4,7 +4,7 @@ import fs from 'fs';
 import { exec, execFile } from 'child_process';
 import multer from 'multer';
 import dotenv from 'dotenv';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { db, sqlClient, syncFromFirestore, syncDocumentsIfStale, syncAppCollectionsIfStale, hasBrokenCurriculumStubs } from './src/db/store.js';
@@ -264,8 +264,39 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-// Track rate limit cooldown to avoid repetitive 429 timeouts
+// Track rate limit cooldown to avoid repetitive 429 bursts after all models exhaust
 let geminiRateLimitedUntil = 0;
+
+function isQuotaOrRateLimitError(err: any): boolean {
+  const errStr = String(err?.message || err || '').toLowerCase();
+  return (
+    err?.status === 429 ||
+    errStr.includes('429') ||
+    errStr.includes('quota') ||
+    errStr.includes('resource_exhausted') ||
+    errStr.includes('rate limit')
+  );
+}
+
+function formatFriendlyGeminiError(err: any): string {
+  if (isQuotaOrRateLimitError(err)) {
+    return 'Gemini API quota limit reached right now. Please wait a moment before retrying, or attach a billing-enabled API key in Settings > Secrets.';
+  }
+  const rawMsg = String(err?.message || 'Unable to reach AI service.');
+  const lower = rawMsg.toLowerCase();
+  if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand') || lower.includes('overloaded')) {
+    return 'The AI model is temporarily experiencing high demand. Please retry your question in a few seconds.';
+  }
+  try {
+    const parsed = JSON.parse(rawMsg);
+    if (parsed?.error?.message) {
+      return String(parsed.error.message);
+    }
+  } catch {
+    // Plain text message
+  }
+  return rawMsg.length > 260 ? 'AI service is temporarily unavailable. Please try again shortly.' : rawMsg;
+}
 
 // Reusable robust wrapper to execute Gemini requests with retry policies and model failover
 async function callGeminiWithRetry(params: {
@@ -274,31 +305,35 @@ async function callGeminiWithRetry(params: {
   model?: string;
 }, maxRetries = 1): Promise<any> {
   if (Date.now() < geminiRateLimitedUntil) {
-    throw new Error('Gemini API rate limit active. Utilizing curriculum notes.');
+    throw new Error('Gemini API quota cooldown active. Please wait a few seconds or verify your API key plan in Settings > Secrets.');
   }
 
   const requested = params.model;
-  // Models to attempt: prioritize gemini-3.8-flash, gemini-2.5-flash, gemini-flash-latest, gemini-3.1-flash-lite
+  // Valid active free-tier models per @google/genai guidelines
   const modelsToTry = [
     requested,
-    'gemini-3.8-flash',
-    'gemini-2.5-flash',
-    'gemini-flash-latest',
+    'gemini-4-hydrogen',
     'gemini-3.1-flash-lite'
   ];
   const uniqueModels = Array.from(new Set(modelsToTry.filter(Boolean) as string[]));
 
   let lastError: any = null;
+  let allFailedWithQuota = true;
   const geminiClient = getGeminiClient();
 
   for (const modelName of uniqueModels) {
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    const attemptsForModel = Math.max(maxRetries, 2);
+    for (let attempt = 1; attempt <= attemptsForModel; attempt++) {
       try {
-        console.log(`[Gemini] Attempting generation with model ${modelName} (attempt ${attempt}/${maxRetries})...`);
+        console.log(`[Gemini] Attempting generation with model ${modelName} (attempt ${attempt}/${attemptsForModel})...`);
+        const callConfig = params.config ? { ...params.config } : undefined;
+        if (callConfig?.thinkingConfig && 'thinkingBudget' in callConfig.thinkingConfig && modelName.startsWith('gemini-4-')) {
+          callConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
+        }
         const response = await geminiClient.models.generateContent({
           model: modelName,
           contents: params.contents,
-          config: params.config,
+          config: callConfig,
         });
         if (response && (response.text || response.candidates?.length)) {
           console.log(`[Gemini] Success using model ${modelName}`);
@@ -306,10 +341,12 @@ async function callGeminiWithRetry(params: {
         }
       } catch (err: any) {
         lastError = err;
-        console.warn(`[Gemini] Model ${modelName} attempt ${attempt} failed:`, err.message || err);
+        const isQuota = isQuotaOrRateLimitError(err);
+        if (!isQuota) allFailedWithQuota = false;
+        console.log(`[Gemini] Model ${modelName} attempt ${attempt} notice: ${isQuota ? 'Quota/Rate limit (429)' : (err?.message || 'Request failed')}`);
 
         // If the error was due to tool incompatibility and tools were passed, try once without tools on this model
-        if (params.config?.tools && (String(err.message || '').includes('tool') || String(err.message || '').includes('schema') || String(err.message || '').includes('400'))) {
+        if (!isQuota && params.config?.tools && (String(err.message || '').includes('tool') || String(err.message || '').includes('schema') || String(err.message || '').includes('400'))) {
           try {
             console.log(`[Gemini] Retrying model ${modelName} without search tools...`);
             const fallbackConfig = { ...params.config };
@@ -323,44 +360,41 @@ async function callGeminiWithRetry(params: {
               console.log(`[Gemini] Success using model ${modelName} (without tools fallback)`);
               return resNoTools;
             }
-          } catch (toolRetryErr) {
-            // continue to next model
+          } catch {
+            // continue
           }
         }
-        
-        // Handle fast-fail conditions (like 429 Quota Exceeded, 503 Service Unavailable, High Demand, etc.)
+
         const errStr = String(err.message || '').toLowerCase();
-        if (
-          errStr.includes('429') || 
-          errStr.includes('quota') || 
-          errStr.includes('resource_exhausted')
-        ) {
-          // Set short 2s cooldown and break out to let fallback model or curriculum take over instantly
-          geminiRateLimitedUntil = Date.now() + 2000;
-          break;
+        const isTransientBusy = errStr.includes('503') || errStr.includes('unavailable') || errStr.includes('overloaded') || errStr.includes('high demand');
+        if (isTransientBusy && attempt < attemptsForModel) {
+          await new Promise(resolve => setTimeout(resolve, 600));
+          continue;
         }
 
         if (
-          errStr.includes('503') ||
-          errStr.includes('unavailable') ||
-          errStr.includes('overloaded') ||
-          errStr.includes('high demand') ||
+          isQuota ||
+          isTransientBusy ||
           errStr.includes('404') ||
           errStr.includes('not found') ||
-          errStr.includes('400') || 
-          errStr.includes('invalid') || 
-          errStr.includes('bad request') || 
+          errStr.includes('400') ||
+          errStr.includes('invalid') ||
+          errStr.includes('bad request') ||
           errStr.includes('schema')
         ) {
-          // Break immediately to next model; do not waste time retrying an exhausted/overloaded model
+          // Move immediately to next fallback model
           break;
         }
 
         if (attempt < maxRetries) {
-          await new Promise(resolve => setTimeout(resolve, 500));
+          await new Promise(resolve => setTimeout(resolve, 400));
         }
       }
     }
+  }
+
+  if (allFailedWithQuota && lastError) {
+    geminiRateLimitedUntil = Date.now() + 8000;
   }
 
   throw lastError || new Error('All fallback models failed to generate content');
@@ -2106,7 +2140,7 @@ app.post('/api/documents/upload', handleUploadFile, async (req, res) => {
           console.log(`Extracting PDF text content via Gemini for file: ${filename}`);
           const base64Data = file.buffer.toString('base64');
           const geminiPromise = callGeminiWithRetry({
-            model: 'gemini-2.5-flash',
+            model: 'gemini-4-hydrogen',
             contents: [
               {
                 inlineData: {
@@ -3450,7 +3484,7 @@ Student Question: ${text}
 
 Provide an authoritative, clear, and comprehensive response:`;
 
-    const modelToUse = reqModel || 'gemini-2.5-flash';
+    const modelToUse = reqModel || 'gemini-4-hydrogen';
     const geminiConfig: any = {
       systemInstruction
     };
@@ -3461,7 +3495,7 @@ Provide an authoritative, clear, and comprehensive response:`;
     }
 
     if (thinkMode) {
-      geminiConfig.thinkingConfig = { thinkingBudget: 2048 };
+      geminiConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
     }
 
     // Call Gemini with 55s timeout (compatible with Vercel maxDuration: 60)
@@ -3517,17 +3551,18 @@ Provide an authoritative, clear, and comprehensive response:`;
     db.updateChat(id, { messages: [...updatedMessages, aiMsg] });
     return res.json({ message: aiMsg });
   } catch (err: any) {
-    console.error(`[Chat] Live NIT AI generation failed:`, err);
-    const errMessage = err.message || 'Unknown error occurred while contacting AI service.';
+    const isQuota = isQuotaOrRateLimitError(err);
+    const errMessage = formatFriendlyGeminiError(err);
+    console.warn(`[Chat] NIT AI generation notice (${isQuota ? '429 quota' : 'upstream'}): ${errMessage}`);
     const errorAiMsg: ChatMessage = {
       id: `msg_${Date.now()}_err`,
       sender: 'ai',
-      text: `⚠️ **NIT AI Generation Notice**: Unable to generate an AI response at this moment.\n\n*Details: ${errMessage}*\n\nPlease check your internet connection or verify your Gemini API quota and settings.`,
+      text: `⚠️ **NIT AI Notice**: ${errMessage}`,
       timestamp: new Date().toISOString(),
       isError: true
     };
     db.updateChat(id, { messages: [...updatedMessages, errorAiMsg] });
-    return res.status(500).json({ error: errMessage, message: errorAiMsg });
+    return res.status(isQuota ? 429 : 502).json({ error: errMessage, message: errorAiMsg });
   }
 });
 
@@ -4000,7 +4035,7 @@ STRICT PROFESSIONAL ASSESSMENT RULES:
 Output STRICTLY valid JSON matching the requested schema.`;
 
     const response = await callGeminiWithRetry({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-4-hydrogen',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -4804,7 +4839,7 @@ app.post('/api/ai/questions/practice', async (req, res) => {
 
   try {
     const response = await callGeminiWithRetry({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-4-hydrogen',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
