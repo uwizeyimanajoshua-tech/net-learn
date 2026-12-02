@@ -264,8 +264,9 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-// Track rate limit cooldown to avoid repetitive 429 bursts after all models exhaust
+// Track rate limit cooldowns to avoid repetitive 429 bursts
 let geminiRateLimitedUntil = 0;
+let searchGroundingCooldownUntil = 0;
 
 function isQuotaOrRateLimitError(err: any): boolean {
   const errStr = String(err?.message || err || '').toLowerCase();
@@ -344,7 +345,7 @@ async function callGeminiWithRetry(params: {
       const attemptsForModel = Math.max(1, maxRetries);
       for (let attempt = 1; attempt <= attemptsForModel; attempt++) {
         try {
-          console.log(`[Gemini] Attempting generation with model ${modelName} (tools=${includeTools}, attempt ${attempt}/${attemptsForModel})...`);
+          console.log(`[Gemini] Requesting model ${modelName} (tools=${includeTools}, attempt ${attempt}/${attemptsForModel})...`);
           const callConfig = buildModelConfig(params.config, modelName, includeTools);
           const genPromise = geminiClient.models.generateContent({
             model: modelName,
@@ -356,14 +357,22 @@ async function callGeminiWithRetry(params: {
           );
           const response: any = await Promise.race([genPromise, attemptTimeout]);
           if (response && (response.text || response.candidates?.length)) {
-            console.log(`[Gemini] Success using model ${modelName} (tools=${includeTools})`);
+            console.log(`[Gemini] Completed using model ${modelName} (tools=${includeTools})`);
             return { response, lastError: null, allQuota: false };
           }
         } catch (err: any) {
           passLastError = err;
           const isQuota = isQuotaOrRateLimitError(err);
           if (!isQuota) passAllQuota = false;
-          console.log(`[Gemini] Model ${modelName} (tools=${includeTools}) notice: ${isQuota ? 'Quota/Rate limit (429)' : (err?.message || 'Request failed')}`);
+
+          // If Search Grounding hits project-wide 429 quota, cache cooldown and switch directly to standard pass
+          if (includeTools && isQuota) {
+            searchGroundingCooldownUntil = Date.now() + 5 * 60 * 1000;
+            console.log(`[Gemini] Search grounding quota unavailable on ${modelName}; switching to standard generation.`);
+            return { lastError: err, allQuota: true };
+          }
+
+          console.log(`[Gemini] Model ${modelName} unavailable (${isQuota ? '429 quota' : 'retrying next model'})`);
 
           const errStr = String(err?.message || '').toLowerCase();
           const isTransientBusy = errStr.includes('503') || errStr.includes('unavailable') || errStr.includes('overloaded') || errStr.includes('high demand');
@@ -394,30 +403,34 @@ async function callGeminiWithRetry(params: {
   };
 
   const hasTools = Boolean(params.config?.tools && params.config.tools.length > 0);
-  const primaryResult = await runPass(hasTools);
-  if (primaryResult.response) {
-    return primaryResult.response;
-  }
+  const canUseSearchTools = hasTools && Date.now() >= searchGroundingCooldownUntil;
 
-  let finalError = primaryResult.lastError;
-  let finalAllQuota = primaryResult.allQuota;
-
-  // If Search Grounding / tool calls hit free-tier 429 quota or tool errors, retry cleanly without tools
-  if (hasTools) {
-    console.log('[Gemini] Tool-grounded pass failed; falling back to standard model generation without search tools...');
+  if (canUseSearchTools) {
+    const primaryResult = await runPass(true);
+    if (primaryResult.response) {
+      return primaryResult.response;
+    }
     const fallbackResult = await runPass(false);
     if (fallbackResult.response) {
       return fallbackResult.response;
     }
-    finalError = fallbackResult.lastError || finalError;
-    finalAllQuota = fallbackResult.allQuota;
+    const finalError = fallbackResult.lastError || primaryResult.lastError;
+    if (fallbackResult.allQuota && finalError) {
+      geminiRateLimitedUntil = Date.now() + 8000;
+    }
+    throw finalError || new Error('All fallback models could not complete generation');
   }
 
-  if (finalAllQuota && finalError) {
+  const standardResult = await runPass(false);
+  if (standardResult.response) {
+    return standardResult.response;
+  }
+
+  if (standardResult.allQuota && standardResult.lastError) {
     geminiRateLimitedUntil = Date.now() + 8000;
   }
 
-  throw finalError || new Error('All fallback models failed to generate content');
+  throw standardResult.lastError || new Error('All fallback models could not complete generation');
 }
 
 function svgDataUri(svg: string): string {
@@ -3543,7 +3556,7 @@ app.post('/api/chats/:id/message', async (req, res) => {
       `- Test syntax and logic in the interactive developer sandbox.`;
   }
 
-  const isLinkRequest = /(link|website|url|portal|docs|documentation|download|site|webpage|address)/i.test(text);
+  const isLinkRequest = /\b(link|website|url|portal|docs|documentation|download|webpage|official\s+site|web\s+address)\b/i.test(text);
   const isImageGenerationRequest =
     Boolean(imageMode) ||
     /\b(generate|create|draw|design|make|sketch|illustrate|visualize|paint|render)\b[\s\S]{0,45}\b(image|picture|photo|illustration|diagram|poster|logo|chart|topology|artwork|graphic|banner|icon|wallpaper|drawing)\b/i.test(text);
