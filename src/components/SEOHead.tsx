@@ -9,50 +9,50 @@ interface SEOHeadProps {
 
 const TAB_SEO_MAP: Record<string, { title: string; description: string }> = {
   dashboard: {
-    title: 'JoshNet Elearning – Networking & Internet Technology',
-    description: 'JoshNet Elearning, founded by Uwizeyimana Joshua, empowers students in Windows Server, Linux Administration, CCNA Networking, and Cyber Security.'
+    title: 'JoshNet Elearning | JoshNet Learning Platform',
+    description: 'JoshNet Elearning (JoshNet Learning), founded by Uwizeyimana Joshua, empowers students in Networking and Internet Technology, Linux, Windows Server, and Cyber Security.'
   },
   documents: {
-    title: 'Curriculum Library & Study Notes – JoshNet Elearning',
-    description: 'Explore comprehensive course notes, architectural SVG diagrams, learning outcomes, and indicative content on JoshNet Elearning.'
+    title: 'Curriculum Library & Study Notes | JoshNet Elearning',
+    description: 'Explore Networking and Internet Technology course notes, diagrams, learning outcomes, and indicative content on JoshNet Elearning (JoshNet Learning).'
   },
   linux_sim: {
-    title: 'Linux Terminal & Shell Simulator – JoshNet Elearning',
-    description: 'Practice real Bash terminal commands, file permissions (chmod/chown), systemd daemons, and package management in the JoshNet Elearning Linux sandbox.'
+    title: 'Linux Terminal & Shell Simulator | JoshNet Elearning',
+    description: 'Practice real Bash terminal commands, file permissions, systemd daemons, and package management in the JoshNet Elearning (JoshNet Learning) Linux sandbox.'
   },
   python_sim: {
-    title: 'Python Code Sandbox & Lab – JoshNet Elearning',
-    description: 'Write, run, and experiment with Python code in a real-time browser environment on JoshNet Elearning.'
+    title: 'Python Code Sandbox & Lab | JoshNet Elearning',
+    description: 'Write, run, and experiment with Python code in a real-time browser environment on JoshNet Elearning (JoshNet Learning).'
   },
   exams: {
-    title: 'Official Timed Exams & Practice Quizzes – JoshNet Elearning',
-    description: 'Prepare for Networking, CCNA, Linux+, and Windows Server assessments with timed exams and instant explanations on JoshNet Elearning.'
+    title: 'Official Timed Exams & Practice | JoshNet Elearning',
+    description: 'Prepare for Networking, CCNA, Linux+, and Windows Server assessments with timed exams and instant explanations on JoshNet Elearning (JoshNet Learning).'
   },
   flashcards: {
-    title: 'Technical Study Flashcards & Key Terms – JoshNet Elearning',
-    description: 'Review technical definitions, acronyms, ports, commands, and core networking concepts with spaced repetition study flashcards on JoshNet Elearning.'
+    title: 'Technical Study Flashcards | JoshNet Elearning',
+    description: 'Review technical definitions, acronyms, ports, commands, and core networking concepts with study flashcards on JoshNet Elearning (JoshNet Learning).'
   },
   chats: {
-    title: 'AI Technical Study Assistant & Mentor – JoshNet Elearning',
-    description: 'Ask questions, get syllabus explanations with verified grounded citations, and troubleshoot commands with the AI tutor on JoshNet Elearning.'
+    title: 'AI Technical Study Assistant | JoshNet Elearning',
+    description: 'Ask questions, get syllabus explanations with verified citations, and troubleshoot commands with the AI tutor on JoshNet Elearning (JoshNet Learning).'
   },
   analytics: {
-    title: 'Student Progress & Lab Analytics – JoshNet Elearning',
-    description: 'Track course module completion, quiz scores, strengths, and study milestones across all JoshNet Elearning topics.'
+    title: 'Student Progress & Lab Analytics | JoshNet Elearning',
+    description: 'Track course module completion, quiz scores, strengths, and study milestones across JoshNet Elearning (JoshNet Learning).'
   }
 };
 
 export default function SEOHead({ activeTab, categoryFilter, activeDocTitle }: SEOHeadProps) {
   useEffect(() => {
-    let title = TAB_SEO_MAP[activeTab]?.title || 'JoshNet Elearning – Networking & Internet Technology';
-    let description = TAB_SEO_MAP[activeTab]?.description || 'JoshNet Elearning is a Networking and Internet Technology platform founded by Uwizeyimana Joshua.';
+    let title = TAB_SEO_MAP[activeTab]?.title || 'JoshNet Elearning | JoshNet Learning Platform';
+    let description = TAB_SEO_MAP[activeTab]?.description || 'JoshNet Elearning (JoshNet Learning) is a Networking and Internet Technology platform founded by Uwizeyimana Joshua.';
 
     if (activeDocTitle) {
       title = `${activeDocTitle} – JoshNet Elearning Syllabus`;
-      description = `Study ${activeDocTitle} on JoshNet Elearning. Includes learning outcomes, indicative content, architectural diagrams, and self-assessment questions.`;
+      description = `Study ${activeDocTitle} on JoshNet Elearning (JoshNet Learning). Includes learning outcomes, indicative content, diagrams, and self-assessment questions.`;
     } else if (categoryFilter) {
-      title = `${categoryFilter} Notes & Curriculum – JoshNet Elearning`;
-      description = `Browse all official study materials, practical labs, and revision guides for ${categoryFilter} on JoshNet Elearning.`;
+      title = `${categoryFilter} Notes & Curriculum | JoshNet Elearning`;
+      description = `Browse all official study materials, practical labs, and revision guides for ${categoryFilter} on JoshNet Elearning (JoshNet Learning).`;
     }
 
     // Update document title

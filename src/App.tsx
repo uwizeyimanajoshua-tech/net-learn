@@ -21,32 +21,24 @@ import PythonSimulator from './components/PythonSimulator.js';
 import CProgrammingIDE from './components/CProgrammingIDE.js';
 import VideoLectures from './components/VideoLectures.js';
 import { collection, getDocs } from 'firebase/firestore';
-import { db as firestoreDb, ensureFirestoreOnline, handleFirestoreError, OperationType } from './firebase.js';
+import { db as firestoreDb, ensureFirestoreOnline, handleFirestoreError, OperationType, signOutFirebase } from './firebase.js';
 import { Document, StudentProgress, CategoryName, CATEGORIES } from './types.js';
 import { SIDEBAR_CATEGORIES } from './data/chapters.js';
 import netLearnLogo from './assets/images/net_learn_logo_1784436382187.jpg';
+import {
+  GUEST_USER,
+  GUEST_TOKEN,
+  getStoredSession,
+  saveSession,
+  clearSessionAndCookies,
+  isExplicitlyLoggedOut
+} from './utils/session.js';
 
 export default function App() {
   const darkMode = false;
-  const [user, setUser] = useState<any>(() => {
-    try {
-      const saved = localStorage.getItem('nexalearn_user') || localStorage.getItem('netlearn_user');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error('Failed parsing saved user', e);
-    }
-    return {
-      id: 'usr_admin',
-      email: 'uwizeyimanajoshua@gmail.com',
-      username: 'Joshua Uwizeyimana',
-      role: 'admin',
-      isVerified: true
-    };
-  });
-  
-  const [token, setToken] = useState<string>(() => {
-    return localStorage.getItem('nexalearn_token') || localStorage.getItem('netlearn_token') || 'jwt_usr_admin';
-  });
+  const [initialSession] = useState(() => getStoredSession());
+  const [user, setUser] = useState<any>(() => initialSession.user);
+  const [token, setToken] = useState<string>(() => initialSession.token);
   const [showAuthOverlay, setShowAuthOverlay] = useState(false);
   const [authInitialTab, setAuthInitialTab] = useState<'google' | 'standard'>('google');
   
@@ -125,72 +117,95 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Sync server session cookie on boot (respecting explicit logout)
+  useEffect(() => {
+    if (isExplicitlyLoggedOut()) {
+      clearSessionAndCookies();
+      fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+      return;
+    }
+
+    if (!initialSession.isAuthenticated) {
+      fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (data?.authenticated && data.user && data.user.id !== GUEST_USER.id && !isExplicitlyLoggedOut()) {
+            const restoredToken = data.token || `jwt_${data.user.id}`;
+            saveSession(data.user, restoredToken);
+            setUser(data.user);
+            setToken(restoredToken);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialSession.isAuthenticated]);
+
   // When active tab, category, or document changes, update title, meta description, and canonical URL dynamically for SEO
   useEffect(() => {
-    let pageTitle = 'JoshNet Elearning – Networking & Internet Technology';
-    let pageDesc = 'JoshNet Elearning is a Networking and Internet Technology platform founded by Uwizeyimana Joshua, offering structured notes, Cisco/Linux/Python labs, and timed exams.';
+    let pageTitle = 'JoshNet Elearning | JoshNet Learning Platform';
+    let pageDesc = 'JoshNet Elearning (JoshNet Learning), founded by Uwizeyimana Joshua, is a Networking and Internet Technology platform with course notes, virtual labs, and exams.';
 
     const matchedDoc = navFilterDocId ? documents.find(d => d.id === navFilterDocId) : null;
 
     if (matchedDoc) {
-      pageTitle = `${matchedDoc.name} – ${matchedDoc.category} Course Note | JoshNet Elearning`;
-      pageDesc = `Study ${matchedDoc.name} in ${matchedDoc.category} on JoshNet Elearning, founded by Uwizeyimana Joshua. Interactive notes, code examples, practice questions, and AI tutoring.`;
+      pageTitle = `${matchedDoc.name} – ${matchedDoc.category} | JoshNet Elearning`;
+      pageDesc = `Study ${matchedDoc.name} in ${matchedDoc.category} on JoshNet Elearning (JoshNet Learning), founded by Uwizeyimana Joshua. Interactive notes, code labs, and practice exams.`;
     } else if (navFilterCategory) {
-      pageTitle = `${navFilterCategory} Technical Curriculum & Notes | JoshNet Elearning`;
-      pageDesc = `Explore comprehensive ${navFilterCategory} course notes for Networking and Internet Technology on JoshNet Elearning.`;
+      pageTitle = `${navFilterCategory} Notes & Labs | JoshNet Elearning`;
+      pageDesc = `Explore comprehensive ${navFilterCategory} notes and practical labs for Networking and Internet Technology on JoshNet Elearning (JoshNet Learning).`;
     } else {
       const titles: Record<string, { title: string; desc: string }> = {
         dashboard: {
-          title: 'JoshNet Elearning – Networking & Internet Technology',
-          desc: 'JoshNet Elearning, founded by Uwizeyimana Joshua, empowers students with Networking, Linux, Windows Server, Cyber Security, C, and Python virtual labs.'
+          title: 'JoshNet Elearning | JoshNet Learning Platform',
+          desc: 'JoshNet Elearning (JoshNet Learning), founded by Uwizeyimana Joshua, offers Networking, Wide Area Network, Linux, Windows Server, Cyber Security, C, and Python labs.'
         },
         c_ide: {
           title: 'C Programming IDE & GCC Compiler | JoshNet Elearning',
-          desc: 'Online C development environment on JoshNet Elearning with native GCC 12.3 compiler, x86_64 Intel assembly disassembly, heap memory tracking, and systems programming projects.'
+          desc: 'Online C development environment on JoshNet Elearning (JoshNet Learning) with native GCC compiler, assembly view, and systems programming labs.'
         },
         documents: {
           title: 'Curriculum & Notes Library | JoshNet Elearning',
-          desc: `Browse ${CATEGORIES.length} Networking and Internet Technology domains, course notes, executable code tutorials, and practice exercises on JoshNet Elearning.`
+          desc: `Browse ${CATEGORIES.length} Networking and Internet Technology domains, course notes, and practice exercises on JoshNet Elearning (JoshNet Learning).`
         },
         exams: {
-          title: 'Official Timed Exams & Practice Simulator | JoshNet Elearning',
-          desc: 'Take official timed & locked assessments and CCNA/Linux certification quizzes on JoshNet Elearning.'
+          title: 'Official Timed Exams & Practice | JoshNet Elearning',
+          desc: 'Take official timed and locked assessments and CCNA/Linux certification quizzes on JoshNet Elearning (JoshNet Learning).'
         },
         ai_chat: {
-          title: 'Technical AI Mentorship & Copilot | JoshNet Elearning',
-          desc: 'Consult your intelligent AI technical tutor on JoshNet Elearning grounded in Networking and Internet Technology curriculum and live systems documentation.'
+          title: 'Technical AI Tutor & Mentorship | JoshNet Elearning',
+          desc: 'Consult your intelligent AI technical tutor on JoshNet Elearning (JoshNet Learning) grounded in Networking and Internet Technology courses.'
         },
         linux_sim: {
-          title: 'Linux OS Terminal Simulator (Ubuntu 24.04 LTS) | JoshNet Elearning',
-          desc: 'Interactive Ubuntu Linux bash terminal simulator on JoshNet Elearning with real command execution, file management, nginx auditing, and system diagnostics.'
+          title: 'Linux OS Terminal Simulator | JoshNet Elearning',
+          desc: 'Interactive Ubuntu Linux bash terminal simulator on JoshNet Elearning (JoshNet Learning) with real command execution and system diagnostics.'
         },
         python_sim: {
-          title: 'Python 3 & Machine Learning Execution Sandbox | JoshNet Elearning',
-          desc: 'Write and run Python 3 scripts with NumPy, train linear regressions, and evaluate decision trees on JoshNet Elearning.'
+          title: 'Python 3 & Machine Learning Lab | JoshNet Elearning',
+          desc: 'Write and run Python 3 scripts with NumPy and train machine learning models on JoshNet Elearning (JoshNet Learning).'
         },
         flashcards: {
-          title: 'Technical Flashcards & Active Recall Deck | JoshNet Elearning',
-          desc: 'Master Networking and Internet Technology concepts with interactive 3D flippable study flashcards on JoshNet Elearning.'
+          title: 'Technical Flashcards & Recall Deck | JoshNet Elearning',
+          desc: 'Master Networking and Internet Technology concepts with interactive study flashcards on JoshNet Elearning (JoshNet Learning).'
         },
         videos: {
           title: 'Video Lectures & Practical Labs | JoshNet Elearning',
-          desc: 'Watch technical video lectures, lab demonstrations, and step-by-step systems engineering tutorials on JoshNet Elearning.'
+          desc: 'Watch technical video lectures and systems engineering tutorials on JoshNet Elearning (JoshNet Learning).'
         },
         community: {
-          title: 'Student & Faculty Community Forum | JoshNet Elearning',
-          desc: 'Collaborate with Networking and Internet Technology students and instructors on JoshNet Elearning.'
+          title: 'Student Community Forum | JoshNet Elearning',
+          desc: 'Collaborate with Networking and Internet Technology students and instructors on JoshNet Elearning (JoshNet Learning).'
         },
         certificates: {
-          title: 'Verified Course Certificates & Transcripts | JoshNet Elearning',
-          desc: 'Verify student achievements, module completion progress, and JoshNet Elearning credentials founded by Uwizeyimana Joshua.'
+          title: 'Verified Course Certificates | JoshNet Elearning',
+          desc: 'Verify student achievements and JoshNet Elearning credentials founded by Uwizeyimana Joshua.'
         },
         about: {
-          title: 'About JoshNet Elearning – Networking & Internet Technology',
-          desc: 'Learn about JoshNet Elearning, founded by Uwizeyimana Joshua for Networking and Internet Technology learners.'
+          title: 'About JoshNet Elearning | JoshNet Learning',
+          desc: 'Learn about JoshNet Elearning (JoshNet Learning), founded by Uwizeyimana Joshua for Networking and Internet Technology learners.'
         },
         admin: {
-          title: 'Administrator Analytics & Curriculum Portal | JoshNet Elearning',
-          desc: 'Administrative controls for course material uploads, exam answers, user management, and analytics on JoshNet Elearning.'
+          title: 'Administrator Portal | JoshNet Elearning',
+          desc: 'Administrative controls for course materials, exams, and analytics on JoshNet Elearning.'
         }
       };
 
@@ -208,6 +223,21 @@ export default function App() {
       metaDesc.setAttribute('content', pageDesc);
     }
 
+    // Construct clean canonical URL (origin + allowed route params, without search noise)
+    const canonicalOrigin = window.location.hostname.includes('localhost')
+      ? window.location.origin
+      : 'https://net-learn-psi.vercel.app';
+    const currentParams = new URLSearchParams(window.location.search);
+    const cleanParams = new URLSearchParams();
+    const tabParam = currentParams.get('tab');
+    const catParam = currentParams.get('category');
+    const docParam = currentParams.get('docId');
+    if (tabParam && tabParam !== 'dashboard') cleanParams.set('tab', tabParam);
+    if (catParam) cleanParams.set('category', catParam);
+    if (docParam) cleanParams.set('docId', docParam);
+    const cleanQuery = cleanParams.toString();
+    const canonicalUrl = `${canonicalOrigin}/${cleanQuery ? `?${cleanQuery}` : ''}`;
+
     // Update OpenGraph tags
     let ogTitle = document.querySelector('meta[property="og:title"]');
     if (ogTitle) ogTitle.setAttribute('content', pageTitle);
@@ -216,7 +246,7 @@ export default function App() {
     if (ogDesc) ogDesc.setAttribute('content', pageDesc);
 
     let ogUrl = document.querySelector('meta[property="og:url"]');
-    if (ogUrl) ogUrl.setAttribute('content', window.location.href);
+    if (ogUrl) ogUrl.setAttribute('content', canonicalUrl);
 
     // Update Twitter tags
     let twTitle = document.querySelector('meta[name="twitter:title"]');
@@ -228,7 +258,7 @@ export default function App() {
     // Update Canonical URL
     let canonical = document.querySelector('link[rel="canonical"]');
     if (canonical) {
-      canonical.setAttribute('href', window.location.href);
+      canonical.setAttribute('href', canonicalUrl);
     }
   }, [activeTab, navFilterCategory, navFilterDocId, documents]);
 
@@ -313,10 +343,9 @@ export default function App() {
   };
 
   const handleAuthSuccess = (userData: any, userToken: string) => {
+    saveSession(userData, userToken);
     setUser(userData);
     setToken(userToken);
-    localStorage.setItem('nexalearn_user', JSON.stringify(userData));
-    localStorage.setItem('nexalearn_token', userToken);
     setShowAuthOverlay(false);
     if (userData.role === 'admin') {
       setActiveTab('admin');
@@ -325,20 +354,18 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    const guestUser = {
-      id: 'usr_student',
-      email: 'student@joshnet.rw',
-      username: 'Guest Student',
-      role: 'student',
-      isVerified: true
-    };
-    setUser(guestUser);
-    setToken('mock_jwt_usr_student');
-    localStorage.removeItem('nexalearn_user');
-    localStorage.removeItem('nexalearn_token');
+  const handleLogout = async () => {
+    clearSessionAndCookies();
+    setUser(GUEST_USER);
+    setToken(GUEST_TOKEN);
     setProgress(null);
+    setShowAuthOverlay(false);
+    setMobileMenuOpen(false);
     setActiveTab('dashboard');
+    await Promise.allSettled([
+      signOutFirebase(),
+      fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
+    ]);
   };
 
   const handleToggleBookmark = async (docId: string) => {
@@ -641,12 +668,12 @@ export default function App() {
           )}
 
           <div className="border-t border-white/5 pt-4">
-            {user.role === 'admin' ? (
+            {user.id !== 'usr_student' ? (
               <button
                 onClick={handleLogout}
                 className="w-full p-3 rounded-xl text-xs font-bold bg-red-500/10 text-red-400 flex items-center gap-2 justify-center cursor-pointer"
               >
-                Logout Administrator
+                Logout ({user.username})
               </button>
             ) : (
               <button
@@ -803,6 +830,7 @@ export default function App() {
               initialDocId={navFilterDocId}
               darkMode={darkMode} 
               onNavigateToTab={(tab) => setActiveTab(tab)}
+              onLogout={handleLogout}
             />
           )}
 

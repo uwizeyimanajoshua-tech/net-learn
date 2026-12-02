@@ -164,4 +164,14 @@ export async function authenticateWithGoogle() {
   }
 }
 
+export async function signOutFirebase(): Promise<void> {
+  try {
+    if (auth.currentUser) {
+      await fbSignOut(auth);
+    }
+  } catch (err) {
+    console.warn('[Firebase Auth] Sign-out notice:', err);
+  }
+}
+
 export { fbSignOut };

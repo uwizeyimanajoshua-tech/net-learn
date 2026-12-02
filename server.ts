@@ -156,6 +156,8 @@ Allow: /?category=*
 Allow: /api/documents
 Allow: /sitemap.xml
 Allow: /opensearch.xml
+Allow: /BingSiteAuth.xml
+Allow: /4f8a2e9b7c1d406a93e5f8b2c7a1d4e6.txt
 Disallow: /api/auth/
 Disallow: /api/chats/
 Disallow: /api/progress/
@@ -184,6 +186,14 @@ app.get('/BingSiteAuth.xml', (req, res) => {
 \t<user>2CFDD76A2C5E692A69F3A67C77510D73</user>
 </users>
 `);
+});
+
+// IndexNow Verification Key Endpoint for Bing & Microsoft Edge Instant Indexing
+const INDEXNOW_KEY = '4f8a2e9b7c1d406a93e5f8b2c7a1d4e6';
+app.get(`/${INDEXNOW_KEY}.txt`, (req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(INDEXNOW_KEY);
 });
 
 // Setup multer for memory storage uploads with 105MB limit (100MB file + multipart boundary overhead)
@@ -1105,6 +1115,116 @@ function calculateLocalSimilarity(query: string, text: string): number {
 // API ROUTES
 // -------------------------------------------------------------
 
+// Cookie & Session Helpers
+function parseCookies(req: express.Request): Record<string, string> {
+  const header = req.headers.cookie;
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const rawVal = part.slice(eqIdx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
+  }
+  return out;
+}
+
+function isRequestHttps(req: express.Request): boolean {
+  const xfProto = req.headers['x-forwarded-proto'];
+  if (typeof xfProto === 'string') {
+    return xfProto.split(',')[0].trim() === 'https';
+  }
+  return req.secure || req.protocol === 'https';
+}
+
+function sanitizePublicUser(user: any) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    role: user.role,
+    isVerified: user.isVerified ?? true,
+    avatar: user.avatar,
+    authProvider: user.authProvider,
+  };
+}
+
+const revokedTokens = new Set<string>();
+
+function setSessionCookies(req: express.Request, res: express.Response, user: any, token: string) {
+  revokedTokens.delete(token);
+  const maxAgeMs = 1000 * 60 * 60 * 24 * 7; // 7 days
+  const secure = isRequestHttps(req);
+  const publicUser = sanitizePublicUser(user);
+  res.cookie('joshnet_token', token, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure,
+    maxAge: maxAgeMs,
+  });
+  res.cookie('joshnet_session', JSON.stringify(publicUser), {
+    path: '/',
+    httpOnly: false,
+    sameSite: 'lax',
+    secure,
+    maxAge: maxAgeMs,
+  });
+}
+
+function clearSessionCookies(req: express.Request, res: express.Response) {
+  const secure = isRequestHttps(req);
+  const cookieNames = [
+    'joshnet_token',
+    'joshnet_session',
+    'joshnet_user',
+    'netlearn_token',
+    'netlearn_session',
+    'nexalearn_token',
+    'nexalearn_session',
+  ];
+  for (const name of cookieNames) {
+    const isHttpOnly = name.endsWith('_token');
+    res.clearCookie(name, {
+      path: '/',
+      httpOnly: isHttpOnly,
+      sameSite: 'lax',
+      secure,
+    });
+    if (secure) {
+      res.clearCookie(name, {
+        path: '/',
+        httpOnly: isHttpOnly,
+        sameSite: 'lax',
+        secure: false,
+      });
+    }
+  }
+}
+
+function extractUserIdFromToken(rawToken: string): string | null {
+  if (!rawToken) return null;
+  let cleaned = rawToken.trim();
+  if (cleaned.startsWith('Bearer ')) cleaned = cleaned.slice(7).trim();
+  if (cleaned === 'mock_jwt_usr_student') return 'usr_student';
+  if (cleaned.startsWith('google_jwt_')) cleaned = cleaned.slice('google_jwt_'.length);
+  else if (cleaned.startsWith('mock_jwt_')) cleaned = cleaned.slice('mock_jwt_'.length);
+  else if (cleaned.startsWith('jwt_')) cleaned = cleaned.slice('jwt_'.length);
+
+  if (cleaned.startsWith('usr_admin')) return 'usr_admin';
+  const lastUnderscore = cleaned.lastIndexOf('_');
+  if (lastUnderscore > 0 && /^\d+$/.test(cleaned.slice(lastUnderscore + 1))) {
+    return cleaned.slice(0, lastUnderscore);
+  }
+  return cleaned || null;
+}
+
 // Auth Routes
 app.post('/api/auth/register', (req, res) => {
   const { email, username, password } = req.body;
@@ -1131,16 +1251,12 @@ app.post('/api/auth/register', (req, res) => {
   });
 
   const token = `jwt_${newUser.id}_${Date.now()}`;
+  const publicUser = sanitizePublicUser(newUser);
+  setSessionCookies(req, res, publicUser, token);
   return res.json({
     message: `Account created successfully! Welcome to JoshNet Elearning, ${newUser.username}.`,
     token,
-    user: {
-      id: newUser.id,
-      email: newUser.email,
-      username: newUser.username,
-      role: newUser.role,
-      isVerified: true
-    }
+    user: publicUser
   });
 });
 
@@ -1164,10 +1280,13 @@ app.post('/api/auth/login', (req, res) => {
       role: 'admin',
       isVerified: true
     });
+    const adminUser = { id: 'usr_admin', email: 'uwizeyimanajoshua@gmail.com', username: 'Joshua Uwizeyimana', role: 'admin', isVerified: true };
+    const token = `jwt_usr_admin_${Date.now()}`;
+    setSessionCookies(req, res, adminUser, token);
     return res.json({
       message: 'Login successful as Administrator (Joshua)!',
-      token: `jwt_usr_admin_${Date.now()}`,
-      user: { id: 'usr_admin', email: 'uwizeyimanajoshua@gmail.com', username: 'Joshua Uwizeyimana', role: 'admin', isVerified: true }
+      token,
+      user: adminUser
     });
   }
 
@@ -1182,11 +1301,14 @@ app.post('/api/auth/login', (req, res) => {
   }
 
   const role = user.email.trim().toLowerCase() === 'uwizeyimanajoshua@gmail.com' ? 'admin' : 'student';
+  const publicUser = { id: user.id, email: user.email, username: user.username, role, isVerified: user.isVerified };
+  const token = `jwt_${user.id}_${Date.now()}`;
+  setSessionCookies(req, res, publicUser, token);
 
   return res.json({
     message: 'Login successful!',
-    token: `jwt_${user.id}_${Date.now()}`,
-    user: { id: user.id, email: user.email, username: user.username, role, isVerified: user.isVerified }
+    token,
+    user: publicUser
   });
 });
 
@@ -1214,23 +1336,25 @@ app.post('/api/auth/google', (req, res) => {
     if (existingUser.role !== currentRole) {
       db.updateUser(existingUser.id, { role: currentRole });
     }
+    const publicUser = {
+      id: existingUser.id,
+      email: existingUser.email,
+      username: existingUser.username,
+      role: currentRole,
+      isVerified: true,
+      avatar: picture || (existingUser as any).avatar,
+      authProvider: 'google'
+    };
+    const token = `google_jwt_${existingUser.id}_${Date.now()}`;
+    setSessionCookies(req, res, publicUser, token);
     return res.json({
       message: `Welcome back, ${existingUser.username}! Successfully signed in with Google.`,
-      token: `google_jwt_${existingUser.id}_${Date.now()}`,
-      user: {
-        id: existingUser.id,
-        email: existingUser.email,
-        username: existingUser.username,
-        role: currentRole,
-        isVerified: true,
-        avatar: picture || (existingUser as any).avatar,
-        authProvider: 'google'
-      }
+      token,
+      user: publicUser
     });
   }
 
   // Auto-provision new account - ONLY uwizeyimanajoshua@gmail.com can be admin
-
   const generatedUsername = (name && name.trim()) || cleanEmail.split('@')[0];
   const newUser = db.createUser({
     id: `usr_g_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -1243,19 +1367,65 @@ app.post('/api/auth/google', (req, res) => {
     createdAt: new Date().toISOString()
   });
 
+  const publicUser = {
+    id: newUser.id,
+    email: newUser.email,
+    username: newUser.username,
+    role: newUser.role,
+    isVerified: true,
+    avatar: picture,
+    authProvider: 'google'
+  };
+  const token = `google_jwt_${newUser.id}_${Date.now()}`;
+  setSessionCookies(req, res, publicUser, token);
+
   return res.json({
     message: `Account created successfully with Google! Welcome, ${newUser.username}.`,
-    token: `google_jwt_${newUser.id}_${Date.now()}`,
-    user: {
-      id: newUser.id,
-      email: newUser.email,
-      username: newUser.username,
-      role: newUser.role,
-      isVerified: true,
-      avatar: picture,
-      authProvider: 'google'
-    }
+    token,
+    user: publicUser
   });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const cookies = parseCookies(req);
+  const authHeader = req.headers.authorization;
+  if (cookies.joshnet_token) revokedTokens.add(cookies.joshnet_token);
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    revokedTokens.add(authHeader.slice(7).trim());
+  }
+  clearSessionCookies(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ message: 'Signed out successfully. Session and cookies cleared.' });
+});
+
+app.get('/api/auth/session', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const cookies = parseCookies(req);
+  const token = cookies.joshnet_token || '';
+  if (token && revokedTokens.has(token)) {
+    return res.json({ authenticated: false, user: null });
+  }
+  if (token) {
+    const userId = extractUserIdFromToken(token);
+    if (userId && userId !== 'usr_student') {
+      const user = db.getUserById(userId);
+      if (user) {
+        return res.json({ authenticated: true, user: sanitizePublicUser(user), token });
+      }
+    }
+  }
+  if (cookies.joshnet_session && !token) {
+    try {
+      const parsed = JSON.parse(cookies.joshnet_session);
+      if (parsed && parsed.id && parsed.id !== 'usr_student') {
+        const user = db.getUserById(parsed.id) || parsed;
+        return res.json({ authenticated: true, user: sanitizePublicUser(user), token: `jwt_${parsed.id}` });
+      }
+    } catch {
+      // Ignore invalid JSON cookie
+    }
+  }
+  return res.json({ authenticated: false, user: null });
 });
 
 app.post('/api/auth/verify', (req, res) => {
@@ -1299,16 +1469,42 @@ app.post('/api/auth/reset-password', (req, res) => {
 });
 
 app.get('/api/auth/me', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const cookies = parseCookies(req);
+  const rawToken =
+    (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '') ||
+    cookies.joshnet_token ||
+    '';
+
+  if (rawToken && revokedTokens.has(rawToken)) {
+    return res.status(401).json({ error: 'Session logged out.' });
+  }
+
+  if (!rawToken) {
+    if (cookies.joshnet_session) {
+      try {
+        const parsed = JSON.parse(cookies.joshnet_session);
+        if (parsed && parsed.id && parsed.id !== 'usr_student') {
+          const user = db.getUserById(parsed.id) || parsed;
+          return res.json({ user: sanitizePublicUser(user) });
+        }
+      } catch {
+        // Ignore invalid cookie
+      }
+    }
     return res.status(401).json({ error: 'Unauthorized.' });
   }
 
-  const userId = authHeader.replace('Bearer mock_jwt_', '');
+  const userId = extractUserIdFromToken(rawToken);
+  if (!userId) {
+    return res.status(401).json({ error: 'Unauthorized.' });
+  }
+
   const user = db.getUserById(userId);
   if (!user) return res.status(404).json({ error: 'User not found.' });
 
-  res.json({ user });
+  res.json({ user: sanitizePublicUser(user) });
 });
 
 // Primary dynamic /sitemap.xml and /robots.txt routes are registered near line 100.

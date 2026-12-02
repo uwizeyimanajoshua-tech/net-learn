@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Mail, Lock, User, Key, CheckCircle, ArrowRight, Eye, EyeOff, Sparkles, AlertCircle, X, ShieldCheck } from 'lucide-react';
 import { authenticateWithGoogle } from '../firebase';
+import { saveSession } from '../utils/session.js';
 
 interface AuthModalProps {
   onSuccess: (userData: any, token: string) => void;
@@ -112,6 +113,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
       const res = await fetch('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           email: chosenEmail,
           name: chosenName,
@@ -137,8 +139,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
           createdAt: new Date().toISOString()
         };
         const fallbackToken = `token_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-        localStorage.setItem('netlearn_token', fallbackToken);
-        localStorage.setItem('netlearn_user', JSON.stringify(fallbackUser));
+        saveSession(fallbackUser, fallbackToken);
         setNotification(isOwner ? 'Signed in as Administrator (Joshua)!' : 'Signed in successfully with Google!');
         setTimeout(() => {
           onSuccess(fallbackUser, fallbackToken);
@@ -150,6 +151,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
         throw new Error(data?.error || 'Google authentication failed.');
       }
 
+      saveSession(data.user, data.token);
       setNotification(data.message || 'Authenticated successfully with Google!');
       setTimeout(() => {
         onSuccess(data.user, data.token);
@@ -182,6 +184,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ email: email.trim(), password })
       });
 
@@ -202,8 +205,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
             createdAt: new Date().toISOString()
           };
           const fallbackToken = `token_${Date.now()}_admin`;
-          localStorage.setItem('netlearn_token', fallbackToken);
-          localStorage.setItem('netlearn_user', JSON.stringify(fallbackUser));
+          saveSession(fallbackUser, fallbackToken);
           setNotification('Login successful as Administrator (Joshua)!');
           setTimeout(() => {
             onSuccess(fallbackUser, fallbackToken);
@@ -220,8 +222,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
             createdAt: new Date().toISOString()
           };
           const fallbackToken = `token_${Date.now()}_student`;
-          localStorage.setItem('netlearn_token', fallbackToken);
-          localStorage.setItem('netlearn_user', JSON.stringify(fallbackUser));
+          saveSession(fallbackUser, fallbackToken);
           setNotification('Login successful!');
           setTimeout(() => {
             onSuccess(fallbackUser, fallbackToken);
@@ -234,6 +235,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
         throw new Error(data?.error || 'Invalid credentials.');
       }
 
+      saveSession(data.user, data.token);
       setNotification('Login successful!');
       setTimeout(() => {
         onSuccess(data.user, data.token);
@@ -257,6 +259,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
         const res = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
           body: JSON.stringify({ email: email.trim(), username: username.trim(), password })
         });
         let data: any = null;
@@ -277,8 +280,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
             createdAt: new Date().toISOString()
           };
           const fallbackToken = `token_${Date.now()}_reg`;
-          localStorage.setItem('netlearn_token', fallbackToken);
-          localStorage.setItem('netlearn_user', JSON.stringify(fallbackUser));
+          saveSession(fallbackUser, fallbackToken);
           setNotification('Account created successfully! Welcome to JoshNet Elearning.');
           setTimeout(() => {
             onSuccess(fallbackUser, fallbackToken);
@@ -289,8 +291,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
         if (!res.ok) throw new Error(data?.error || 'Registration failed.');
 
         if (data.token && data.user) {
-          localStorage.setItem('netlearn_token', data.token);
-          localStorage.setItem('netlearn_user', JSON.stringify(data.user));
+          saveSession(data.user, data.token);
           setNotification(data.message || 'Account created successfully! Welcome to JoshNet Elearning.');
           setTimeout(() => {
             onSuccess(data.user, data.token);

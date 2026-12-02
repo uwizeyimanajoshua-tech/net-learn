@@ -100,7 +100,7 @@ export default function Dashboard({ progress, documents, onNavigateToSection, on
           <p className={`text-sm sm:text-base max-w-xl mx-auto leading-relaxed font-medium ${
             darkMode ? 'text-gray-300' : 'text-teal-900/90'
           }`}>
-            Built for Networking and Internet Technology and founded by Uwizeyimana Joshua. Free syllabus textbooks, interactive Packet Tracer labs, Bash runtimes, and timed exams!
+            JoshNet Elearning (JoshNet Learning) is built for Networking and Internet Technology and founded by Uwizeyimana Joshua. Access free syllabus textbooks, interactive Packet Tracer labs, Bash runtimes, and timed exams!
           </p>
 
           {/* 2. SEARCH EVERYTHING */}

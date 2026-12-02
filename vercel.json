@@ -21,6 +21,10 @@
       "destination": "/api/index.ts"
     },
     {
+      "source": "/4f8a2e9b7c1d406a93e5f8b2c7a1d4e6.txt",
+      "destination": "/api/index.ts"
+    },
+    {
       "source": "/robots.txt",
       "destination": "/robots.txt"
     },

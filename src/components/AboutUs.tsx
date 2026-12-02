@@ -75,7 +75,7 @@ export default function AboutUs({ darkMode }: AboutUsProps) {
             About JoshNet Elearning – Interactive Technical Education Hub
           </h1>
           <p className="text-xs sm:text-sm leading-relaxed text-gray-500">
-            Founded and created by <strong>Uwizeyimana Joshua</strong>, JoshNet Elearning is built around <strong>Networking and Internet Technology</strong>. Our mission is to democratize training for Networking, Wide Area Networks, Linux operations, Windows Server administration, Cyber Security, and programming with context-grounded AI mentors and interactive sandboxes.
+            Founded and created by <strong>Uwizeyimana Joshua</strong>, <strong>JoshNet Elearning</strong> (<strong>JoshNet Learning</strong>) is built around <strong>Networking and Internet Technology</strong>. Our mission is to democratize training for Networking, Wide Area Networks, Linux operations, Windows Server administration, Cyber Security, and programming with context-grounded AI mentors and interactive sandboxes.
           </p>
         </div>
       </div>

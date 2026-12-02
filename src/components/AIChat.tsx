@@ -12,6 +12,8 @@ import {
 import type { ChatSession, ChatMessage, Document, CategoryName, User } from '../types.ts';
 import { CATEGORIES } from '../types.ts';
 import CodeRunnerWidget, { SupportedLanguage } from './CodeRunnerWidget.tsx';
+import { clearSessionAndCookies } from '../utils/session.js';
+import { signOutFirebase } from '../firebase.js';
 
 interface AIChatProps {
   userId: string;
@@ -20,9 +22,10 @@ interface AIChatProps {
   initialDocId?: string;
   darkMode: boolean;
   onNavigateToTab?: (tab: string) => void;
+  onLogout?: () => void;
 }
 
-export default function AIChat({ userId, user, documents, initialDocId, darkMode, onNavigateToTab }: AIChatProps) {
+export default function AIChat({ userId, user, documents, initialDocId, darkMode, onNavigateToTab, onLogout }: AIChatProps) {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSession, setActiveSession] = useState<ChatSession | null>(null);
   const [text, setText] = useState('');
@@ -1403,12 +1406,16 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
                 Go to Learning Dashboard
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   setShowAccountModal(false);
-                  localStorage.removeItem('nexalearn_user');
-                  localStorage.removeItem('netlearn_user');
-                  localStorage.removeItem('nexalearn_token');
-                  window.location.reload();
+                  clearSessionAndCookies();
+                  await signOutFirebase().catch(() => {});
+                  await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+                  if (onLogout) {
+                    onLogout();
+                  } else {
+                    window.location.reload();
+                  }
                 }}
                 className="w-full py-2.5 rounded-xl border border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5"
               >
