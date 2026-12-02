@@ -322,7 +322,7 @@ async function callGeminiWithRetry(params: {
   const geminiClient = getGeminiClient();
 
   for (const modelName of uniqueModels) {
-    const attemptsForModel = Math.max(maxRetries, 2);
+    const attemptsForModel = modelName === 'gemini-4-hydrogen' ? Math.max(maxRetries, 2) : maxRetries;
     for (let attempt = 1; attempt <= attemptsForModel; attempt++) {
       try {
         console.log(`[Gemini] Attempting generation with model ${modelName} (attempt ${attempt}/${attemptsForModel})...`);
@@ -330,11 +330,15 @@ async function callGeminiWithRetry(params: {
         if (callConfig?.thinkingConfig && 'thinkingBudget' in callConfig.thinkingConfig && modelName.startsWith('gemini-4-')) {
           callConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
         }
-        const response = await geminiClient.models.generateContent({
+        const genPromise = geminiClient.models.generateContent({
           model: modelName,
           contents: params.contents,
           config: callConfig,
         });
+        const attemptTimeout = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`Model ${modelName} timed out after 15s`)), 15000)
+        );
+        const response: any = await Promise.race([genPromise, attemptTimeout]);
         if (response && (response.text || response.candidates?.length)) {
           console.log(`[Gemini] Success using model ${modelName}`);
           return response;
@@ -375,6 +379,7 @@ async function callGeminiWithRetry(params: {
         if (
           isQuota ||
           isTransientBusy ||
+          errStr.includes('timed out') ||
           errStr.includes('404') ||
           errStr.includes('not found') ||
           errStr.includes('400') ||
