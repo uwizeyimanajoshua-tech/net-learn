@@ -300,7 +300,10 @@ export default function App() {
       try {
         const isOnline = await ensureFirestoreOnline();
         if (isOnline) {
-          const snapshot = await getDocs(collection(firestoreDb, 'documents'));
+          const snapshot = await Promise.race([
+            getDocs(collection(firestoreDb, 'documents')),
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore fetch timeout')), 6000))
+          ]);
           const fsDocs: Document[] = [];
           snapshot.forEach(docSnap => {
             fsDocs.push(docSnap.data() as Document);

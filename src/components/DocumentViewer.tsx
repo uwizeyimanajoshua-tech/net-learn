@@ -370,7 +370,10 @@ export default function DocumentViewer({
         try {
           const isOnline = await ensureFirestoreOnline();
           if (isOnline) {
-            const snap = await getDoc(fsDoc(firestoreDb, 'documents', docItem.id));
+            const snap = await Promise.race([
+              getDoc(fsDoc(firestoreDb, 'documents', docItem.id)),
+              new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore doc fetch timeout')), 6000))
+            ]);
             if (snap.exists()) {
               fullDoc = snap.data() as Document;
             }

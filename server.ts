@@ -5183,47 +5183,30 @@ app.post('/api/ai/flashcards/generate', async (req, res) => {
   }
 
   if (!isGeminiAvailable()) {
-    // Generate beautiful demo cards
-    const card1 = db.createFlashcard({
-      id: `fc_${Date.now()}_1`,
-      userId,
-      category,
-      docId,
-      front: `What is the main objective of ${category} methodologies?`,
-      back: `To guarantee efficient data encapsulation, structured routing lookup, and highly secure transport layers.`,
-      isMastered: false,
-      createdAt: new Date().toISOString()
+    return res.status(503).json({
+      error: 'Gemini API key is not configured. Add GEMINI_API_KEY in Settings > Secrets or your hosting Environment Variables to compile AI study cards.'
     });
-
-    const card2 = db.createFlashcard({
-      id: `fc_${Date.now()}_2`,
-      userId,
-      category,
-      docId,
-      front: `Name a common configuration hazard in ${category}.`,
-      back: `Incorrect default gateway configurations, mismatched subnet masks, and lacking standard ACL rules.`,
-      isMastered: false,
-      createdAt: new Date().toISOString()
-    });
-
-    return res.json({ flashcards: [card1, card2], note: 'Demo cards loaded.' });
   }
 
   try {
-    const prompt = `You are an educational designer. Generate two study flashcards for "${category}".
-    ${contextText}
-    Format your answer STRICTLY as a JSON object matching this schema:
+    const prompt = `You are an authoritative Networking & Internet Technology examiner and instructional designer at JoshNet Elearning.
+Generate 5 distinct, high-yield study flashcards for the subject "${category}".
+${contextText}
+Rules:
+- Front: Clear conceptual question, protocol scenario, CLI command prompt, or diagnostic problem.
+- Back: Concise, accurate, technical answer referencing standard values/ports/commands/principles.
+- Format your answer STRICTLY as JSON matching this schema:
+{
+  "cards": [
     {
-      "cards": [
-        {
-          "front": "Question/Term on front of the card",
-          "back": "Answer/Definition on back of the card"
-        }
-      ]
-    }`;
+      "front": "Question/Term on front of the card",
+      "back": "Answer/Definition on back of the card"
+    }
+  ]
+}`;
 
     const response = await callGeminiWithRetry({
-      model: 'gemini-3.1-flash-lite',
+      model: 'gemini-4-hydrogen',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -5248,50 +5231,33 @@ app.post('/api/ai/flashcards/generate', async (req, res) => {
     });
 
     const parsed = JSON.parse(response.text || '{}');
-    const cards = parsed.cards || [];
+    const cards = Array.isArray(parsed.cards) ? parsed.cards : [];
+    if (cards.length === 0) {
+      return res.status(502).json({ error: 'The AI did not return any flashcards. Please try again.' });
+    }
     const createdCards: Flashcard[] = [];
+    const baseTs = Date.now();
 
     cards.forEach((c: any, index: number) => {
       const fc = db.createFlashcard({
-        id: `fc_${Date.now()}_${index}`,
+        id: `fc_${baseTs}_${index}_${Math.random().toString(36).slice(2, 6)}`,
         userId,
         category,
         docId,
-        front: c.front,
-        back: c.back,
+        front: String(c.front || '').trim(),
+        back: String(c.back || '').trim(),
         isMastered: false,
-        createdAt: new Date().toISOString()
+        createdAt: new Date(baseTs + index).toISOString()
       });
       createdCards.push(fc);
     });
 
-    res.json({ flashcards: createdCards });
+    return res.json({ flashcards: createdCards });
   } catch (err: any) {
-    console.warn(`[Flashcards] AI generation unavailable, loading curriculum flashcards: ${err.message}`);
-    const fallbackCards = [
-      db.createFlashcard({
-        id: `fc_${Date.now()}_1`,
-        userId,
-        category,
-        docId,
-        front: `What is the primary architectural purpose of ${category}?`,
-        back: `To establish structured protocols, deterministic packet flow, and secure boundary enforcement.`,
-        isMastered: false,
-        createdAt: new Date().toISOString()
-      }),
-      db.createFlashcard({
-        id: `fc_${Date.now()}_2`,
-        userId,
-        category,
-        docId,
-        front: `What are the first 3 troubleshooting checks for ${category}?`,
-        back: `1. Physical & Data Link status. 2. IP addressing & Subnet consistency. 3. Routing table verification.`,
-        isMastered: false,
-        createdAt: new Date().toISOString()
-      })
-    ];
-
-    res.json({ flashcards: fallbackCards });
+    const isQuota = isQuotaOrRateLimitError(err);
+    const errMessage = formatFriendlyGeminiError(err);
+    console.warn(`[Flashcards] AI generation notice: ${errMessage}`);
+    return res.status(isQuota ? 429 : 502).json({ error: errMessage });
   }
 });
 
