@@ -4,7 +4,7 @@ import {
   BookOpen, Layers, Terminal, Volume2, Globe, HelpCircle, 
   Check, Compass, Info, FileText, ChevronRight, CornerDownLeft, ShieldCheck, MessageCircle,
   ArrowDown, Menu, X, Download, Play, Copy, Code2, ExternalLink,
-  Plus, Search, Image as ImageIcon, Clock, Gift, RotateCcw,
+  Plus, Search, Image as ImageIcon, Clock, RotateCcw,
   Paperclip, Folder, FolderCode, Brain, Mic, MicOff, Pin, PinOff,
   ChevronDown, Cpu, ChevronLeft, PanelLeftClose, PanelLeftOpen, FileUp, User as UserIcon, LogOut, CheckCircle2,
   Square
@@ -40,7 +40,6 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [showAccountModal, setShowAccountModal] = useState(false);
-  const [showOfferModal, setShowOfferModal] = useState(false);
 
   const [pinnedSessionIds, setPinnedSessionIds] = useState<string[]>(() => {
     try {
@@ -838,20 +837,6 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
               </div>
             )}
           </div>
-
-          {sidebarOpen && (
-            <button
-              onClick={() => setShowOfferModal(true)}
-              className={`w-full mt-2 py-2 px-3 rounded-full border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs ${
-                darkMode 
-                  ? 'border-white/10 hover:bg-white/5 text-gray-200 bg-slate-900/40' 
-                  : 'border-gray-300 hover:bg-gray-100 text-gray-800 bg-white'
-              }`}
-            >
-              <Gift className="w-3.5 h-3.5 text-blue-500" />
-              <span>Claim offer</span>
-            </button>
-          )}
         </div>
       </aside>
 
@@ -859,7 +844,7 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
       {/* 2. MAIN CONVERSATION WORKSPACE                                */}
       {/* ------------------------------------------------------------- */}
       <main className="flex-1 flex flex-col h-full min-w-0 relative">
-        {/* Top Bar with Model Selector & Free Offer Badge */}
+        {/* Top Bar with Model Selector */}
         <header className={`px-4 py-3 border-b flex items-center justify-between shrink-0 z-20 ${
           darkMode ? 'bg-[#0f172a]/95 border-white/[0.04]' : 'bg-white border-gray-200'
         }`}>
@@ -930,13 +915,6 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
               title="Reset conversation"
             >
               <RotateCcw className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setShowOfferModal(true)}
-              className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 font-semibold bg-blue-500/10 border border-blue-500/20 px-3 py-1 rounded-full hover:bg-blue-500/15 transition cursor-pointer"
-            >
-              <Gift className="w-3.5 h-3.5" />
-              <span>Free offer</span>
             </button>
           </div>
         </header>
@@ -1428,50 +1406,7 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* 4. CLAIM OFFER MODAL                                          */}
-      {/* ------------------------------------------------------------- */}
-      {showOfferModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className={`w-full max-w-md rounded-3xl border shadow-2xl p-6 text-left animate-fade-in ${
-            darkMode ? 'bg-slate-900 border-white/10 text-white' : 'bg-white border-gray-200 text-gray-900'
-          }`}>
-            <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-white/10">
-              <div className="flex items-center gap-2">
-                <Gift className="w-5 h-5 text-blue-500" />
-                <h3 className="text-base font-bold">Free Student & Educator Offer</h3>
-              </div>
-              <button 
-                onClick={() => setShowOfferModal(false)}
-                className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 text-gray-400"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="py-4 space-y-3 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-              <p className="font-semibold text-gray-900 dark:text-white">
-                All premium technical preparation resources are completely free for Rwandan TVET & University students:
-              </p>
-              <ul className="space-y-2 list-disc pl-5">
-                <li>Unlimited AI Technical Explanations & Mentorship</li>
-                <li>Live Python Codex & Linux Terminal Simulators</li>
-                <li>Comprehensive Cisco CCNA & RTB National Exam Banks</li>
-                <li>Real-Time Google Grounding & Live RFC Search</li>
-              </ul>
-            </div>
-
-            <button
-              onClick={() => setShowOfferModal(false)}
-              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition shadow-xs cursor-pointer"
-            >
-              Continue Learning Free
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* 5. LIBRARY SELECTION MODAL                                    */}
+      {/* 4. LIBRARY SELECTION MODAL                                    */}
       {/* ------------------------------------------------------------- */}
       {showLibraryModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">

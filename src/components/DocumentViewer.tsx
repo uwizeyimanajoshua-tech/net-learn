@@ -1705,7 +1705,7 @@ export default function DocumentViewer({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
       {/* LEFT & CENTER PANEL: Document List */}
-      <div className="lg:col-span-2 space-y-6">
+      <div className={`${isAdmin ? 'lg:col-span-2' : 'lg:col-span-3'} space-y-6`}>
         {/* Main File List Explorer */}
         <div className="space-y-6">
           {/* Search, Filter headers */}
@@ -1884,7 +1884,8 @@ export default function DocumentViewer({
         </div>
       </div>
 
-      {/* RIGHT PANEL: Intelligent Drag & Drop Document Uploader / Manual Notes */}
+      {/* RIGHT PANEL: Intelligent Drag & Drop Document Uploader / Manual Notes (Admin Only) */}
+      {isAdmin && (
       <div className="space-y-6" id="uploader-card-section">
         <div className={`p-6 rounded-3xl border ${darkMode ? 'bg-elegant-card border-white/5' : 'bg-white border-gray-100'} shadow-sm text-center space-y-6`}>
           <div className="text-left">
@@ -1898,38 +1899,11 @@ export default function DocumentViewer({
             </div>
             <h3 className="font-display font-bold text-lg text-emerald-600">Upload Course Notes</h3>
             <p className="text-xs text-gray-500 mt-1">
-              {isAdmin 
-                ? 'Upload syllabus files (PDF, DOCX, TXT, images/blueprints) or write manual notes. Uploaded notes are saved and immediately readable by students.'
-                : 'Curriculum document uploading is restricted to accredited institution administrators.'}
+              Upload syllabus files (PDF, DOCX, TXT, images/blueprints) or write manual notes. Uploaded notes are saved and immediately readable by students.
             </p>
           </div>
 
-          {!isAdmin ? (
-            <div className="p-6 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-left space-y-4">
-              <div className="flex items-center gap-3 text-amber-500">
-                <div className="p-2.5 bg-amber-500/20 rounded-xl">
-                  <Shield className="w-5 h-5 text-amber-400" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-sm text-amber-400">Admin-Only Upload Zone</h4>
-                  <p className="text-[11px] text-amber-500/80 font-medium">Instructor Document Management</p>
-                </div>
-              </div>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                Only authenticated administrators can upload new syllabus notes, documents, and technical diagrams to the curriculum library. Other users cannot upload documents.
-              </p>
-              <div className="pt-2 border-t border-amber-500/15 flex items-center justify-between text-[11px] text-gray-400">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <Lock className="w-3.5 h-3.5 text-amber-400" />
-                  Your Role: <strong className="text-gray-200 capitalize">{userRole || 'Student'}</strong>
-                </span>
-                <span className="text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-1 rounded font-mono font-bold">
-                  Upload Restricted
-                </span>
-              </div>
-            </div>
-          ) : (
-            <>
+          <>
               {/* Tab selectors */}
               <div className="flex rounded-xl p-0.5 bg-slate-100 dark:bg-slate-950/60 border dark:border-white/5">
                 <button
@@ -2096,9 +2070,9 @@ export default function DocumentViewer({
                 </form>
               )}
             </>
-          )}
         </div>
       </div>
+      )}
 
       {renderDeleteModal()}
       {renderResetModal()}
