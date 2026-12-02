@@ -24,7 +24,7 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db as firestoreDb, ensureFirestoreOnline, handleFirestoreError, OperationType, signOutFirebase } from './firebase.js';
 import { Document, StudentProgress, CategoryName, CATEGORIES } from './types.js';
 import { SIDEBAR_CATEGORIES } from './data/chapters.js';
-import netLearnLogo from './assets/images/net_learn_logo_1784436382187.jpg';
+import joshnetLogo from './assets/images/joshnet_logo.jpg';
 import {
   GUEST_USER,
   GUEST_TOKEN,
@@ -478,7 +478,7 @@ export default function App() {
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 transition-all" onClick={() => handleNavigateToSection('dashboard')}>
             <img 
-              src={netLearnLogo} 
+              src={joshnetLogo} 
               alt="JoshNet Elearning Logo" 
               className="w-10 h-10 object-contain rounded-xl shadow-sm border border-emerald-500/20"
               referrerPolicy="no-referrer"

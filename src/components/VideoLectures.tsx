@@ -325,7 +325,7 @@ interface VideoLecturesProps {
 export default function VideoLectures({ darkMode = false, onNavigateToTab, user }: VideoLecturesProps) {
   const [lectures, setLectures] = useState<VideoLecture[]>(() => {
     try {
-      const saved = localStorage.getItem('netlearn_custom_lectures');
+      const saved = localStorage.getItem('joshnet_custom_lectures') || localStorage.getItem('netlearn_custom_lectures');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -341,14 +341,14 @@ export default function VideoLectures({ darkMode = false, onNavigateToTab, user 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [completedVideos, setCompletedVideos] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('netlearn_completed_videos');
+      const saved = localStorage.getItem('joshnet_completed_videos') || localStorage.getItem('netlearn_completed_videos');
       if (saved) return JSON.parse(saved);
     } catch (_) {}
     return ['vid_1'];
   });
   const [bookmarkedVideos, setBookmarkedVideos] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('netlearn_bookmarked_videos');
+      const saved = localStorage.getItem('joshnet_bookmarked_videos') || localStorage.getItem('netlearn_bookmarked_videos');
       if (saved) return JSON.parse(saved);
     } catch (_) {}
     return [];
@@ -385,7 +385,8 @@ export default function VideoLectures({ darkMode = false, onNavigateToTab, user 
       updated = [...completedVideos, videoId];
     }
     setCompletedVideos(updated);
-    localStorage.setItem('netlearn_completed_videos', JSON.stringify(updated));
+    localStorage.setItem('joshnet_completed_videos', JSON.stringify(updated));
+    localStorage.removeItem('netlearn_completed_videos');
 
     // Save progress to server if logged in
     if (user?.id) {
@@ -407,7 +408,8 @@ export default function VideoLectures({ darkMode = false, onNavigateToTab, user 
       ? bookmarkedVideos.filter(id => id !== videoId)
       : [...bookmarkedVideos, videoId];
     setBookmarkedVideos(updated);
-    localStorage.setItem('netlearn_bookmarked_videos', JSON.stringify(updated));
+    localStorage.setItem('joshnet_bookmarked_videos', JSON.stringify(updated));
+    localStorage.removeItem('netlearn_bookmarked_videos');
   };
 
   const handleCopyCommand = (cmd: string, idx: number) => {
@@ -462,7 +464,8 @@ export default function VideoLectures({ darkMode = false, onNavigateToTab, user 
     const updated = [newLecture, ...lectures];
     setLectures(updated);
     setActiveLectureId(newLecture.id);
-    localStorage.setItem('netlearn_custom_lectures', JSON.stringify([newLecture]));
+    localStorage.setItem('joshnet_custom_lectures', JSON.stringify([newLecture]));
+    localStorage.removeItem('netlearn_custom_lectures');
     setShowAddModal(false);
     setNewTitle('');
     setNewYoutubeId('');

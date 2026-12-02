@@ -814,7 +814,7 @@ export default function DocumentViewer({
   const [readingMode, setReadingMode] = useState<'chapters' | 'full'>('full');
   const [completedSectionIds, setCompletedSectionIds] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem(`nexalearn_completed_sections_${userId}`);
+      const saved = localStorage.getItem(`joshnet_completed_sections_${userId}`) || localStorage.getItem(`nexalearn_completed_sections_${userId}`);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -832,7 +832,8 @@ export default function DocumentViewer({
 
   useEffect(() => {
     try {
-      localStorage.setItem(`nexalearn_completed_sections_${userId}`, JSON.stringify(completedSectionIds));
+      localStorage.setItem(`joshnet_completed_sections_${userId}`, JSON.stringify(completedSectionIds));
+      localStorage.removeItem(`nexalearn_completed_sections_${userId}`);
     } catch (e) {
       console.error(e);
     }

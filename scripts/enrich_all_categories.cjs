@@ -439,7 +439,7 @@ The ESP32 is a powerful 32-bit Wi-Fi & Bluetooth microcontroller ideal for indus
 #include <WiFi.h>
 #include <PubSubClient.h>
 
-const char* ssid = "NETECH-IOT-AP";
+const char* ssid = "JOSHNET-IOT-AP";
 const char* password = "EnterpriseSecretKey";
 const char* mqtt_server = "192.168.1.50";
 

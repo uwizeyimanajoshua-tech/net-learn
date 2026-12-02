@@ -309,100 +309,115 @@ async function callGeminiWithRetry(params: {
   }
 
   const requested = params.model;
-  // Valid active free-tier models per @google/genai guidelines
+  // Active text generation models with automatic failover
   const modelsToTry = [
     requested,
     'gemini-4-hydrogen',
-    'gemini-3.1-flash-lite'
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash'
   ];
   const uniqueModels = Array.from(new Set(modelsToTry.filter(Boolean) as string[]));
-
-  let lastError: any = null;
-  let allFailedWithQuota = true;
   const geminiClient = getGeminiClient();
 
-  for (const modelName of uniqueModels) {
-    const attemptsForModel = modelName === 'gemini-4-hydrogen' ? Math.max(maxRetries, 2) : maxRetries;
-    for (let attempt = 1; attempt <= attemptsForModel; attempt++) {
-      try {
-        console.log(`[Gemini] Attempting generation with model ${modelName} (attempt ${attempt}/${attemptsForModel})...`);
-        const callConfig = params.config ? { ...params.config } : undefined;
-        if (callConfig?.thinkingConfig && 'thinkingBudget' in callConfig.thinkingConfig && modelName.startsWith('gemini-4-')) {
-          callConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
-        }
-        const genPromise = geminiClient.models.generateContent({
-          model: modelName,
-          contents: params.contents,
-          config: callConfig,
-        });
-        const attemptTimeout = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`Model ${modelName} timed out after 15s`)), 15000)
-        );
-        const response: any = await Promise.race([genPromise, attemptTimeout]);
-        if (response && (response.text || response.candidates?.length)) {
-          console.log(`[Gemini] Success using model ${modelName}`);
-          return response;
-        }
-      } catch (err: any) {
-        lastError = err;
-        const isQuota = isQuotaOrRateLimitError(err);
-        if (!isQuota) allFailedWithQuota = false;
-        console.log(`[Gemini] Model ${modelName} attempt ${attempt} notice: ${isQuota ? 'Quota/Rate limit (429)' : (err?.message || 'Request failed')}`);
+  const buildModelConfig = (baseConfig: any, modelName: string, includeTools: boolean) => {
+    if (!baseConfig) return undefined;
+    const nextConfig: any = { ...baseConfig };
+    if (!includeTools && 'tools' in nextConfig) {
+      delete nextConfig.tools;
+    }
+    if (nextConfig.thinkingConfig) {
+      const supportsThinkingLevel = modelName.startsWith('gemini-4-') || modelName.startsWith('gemini-3');
+      if (!supportsThinkingLevel) {
+        delete nextConfig.thinkingConfig;
+      } else if ('thinkingBudget' in nextConfig.thinkingConfig) {
+        nextConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
+      }
+    }
+    return Object.keys(nextConfig).length > 0 ? nextConfig : undefined;
+  };
 
-        // If the error was due to tool incompatibility and tools were passed, try once without tools on this model
-        if (!isQuota && params.config?.tools && (String(err.message || '').includes('tool') || String(err.message || '').includes('schema') || String(err.message || '').includes('400'))) {
-          try {
-            console.log(`[Gemini] Retrying model ${modelName} without search tools...`);
-            const fallbackConfig = { ...params.config };
-            delete fallbackConfig.tools;
-            const resNoTools = await geminiClient.models.generateContent({
-              model: modelName,
-              contents: params.contents,
-              config: fallbackConfig,
-            });
-            if (resNoTools && (resNoTools.text || resNoTools.candidates?.length)) {
-              console.log(`[Gemini] Success using model ${modelName} (without tools fallback)`);
-              return resNoTools;
-            }
-          } catch {
-            // continue
+  const runPass = async (includeTools: boolean): Promise<{ response?: any; lastError: any; allQuota: boolean }> => {
+    let passLastError: any = null;
+    let passAllQuota = true;
+
+    for (const modelName of uniqueModels) {
+      const attemptsForModel = Math.max(1, maxRetries);
+      for (let attempt = 1; attempt <= attemptsForModel; attempt++) {
+        try {
+          console.log(`[Gemini] Attempting generation with model ${modelName} (tools=${includeTools}, attempt ${attempt}/${attemptsForModel})...`);
+          const callConfig = buildModelConfig(params.config, modelName, includeTools);
+          const genPromise = geminiClient.models.generateContent({
+            model: modelName,
+            contents: params.contents,
+            config: callConfig,
+          });
+          const attemptTimeout = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(`Model ${modelName} timed out after 22s`)), 22000)
+          );
+          const response: any = await Promise.race([genPromise, attemptTimeout]);
+          if (response && (response.text || response.candidates?.length)) {
+            console.log(`[Gemini] Success using model ${modelName} (tools=${includeTools})`);
+            return { response, lastError: null, allQuota: false };
           }
-        }
+        } catch (err: any) {
+          passLastError = err;
+          const isQuota = isQuotaOrRateLimitError(err);
+          if (!isQuota) passAllQuota = false;
+          console.log(`[Gemini] Model ${modelName} (tools=${includeTools}) notice: ${isQuota ? 'Quota/Rate limit (429)' : (err?.message || 'Request failed')}`);
 
-        const errStr = String(err.message || '').toLowerCase();
-        const isTransientBusy = errStr.includes('503') || errStr.includes('unavailable') || errStr.includes('overloaded') || errStr.includes('high demand');
-        if (isTransientBusy && attempt < attemptsForModel) {
-          await new Promise(resolve => setTimeout(resolve, 600));
-          continue;
-        }
+          const errStr = String(err?.message || '').toLowerCase();
+          const isTransientBusy = errStr.includes('503') || errStr.includes('unavailable') || errStr.includes('overloaded') || errStr.includes('high demand');
 
-        if (
-          isQuota ||
-          isTransientBusy ||
-          errStr.includes('timed out') ||
-          errStr.includes('404') ||
-          errStr.includes('not found') ||
-          errStr.includes('400') ||
-          errStr.includes('invalid') ||
-          errStr.includes('bad request') ||
-          errStr.includes('schema')
-        ) {
-          // Move immediately to next fallback model
-          break;
-        }
+          if (
+            isQuota ||
+            isTransientBusy ||
+            errStr.includes('timed out') ||
+            errStr.includes('404') ||
+            errStr.includes('not found') ||
+            errStr.includes('400') ||
+            errStr.includes('invalid') ||
+            errStr.includes('bad request') ||
+            errStr.includes('schema')
+          ) {
+            // Move immediately to next fallback model
+            break;
+          }
 
-        if (attempt < maxRetries) {
-          await new Promise(resolve => setTimeout(resolve, 400));
+          if (attempt < attemptsForModel) {
+            await new Promise(resolve => setTimeout(resolve, 400));
+          }
         }
       }
     }
+
+    return { lastError: passLastError, allQuota: passAllQuota };
+  };
+
+  const hasTools = Boolean(params.config?.tools && params.config.tools.length > 0);
+  const primaryResult = await runPass(hasTools);
+  if (primaryResult.response) {
+    return primaryResult.response;
   }
 
-  if (allFailedWithQuota && lastError) {
+  let finalError = primaryResult.lastError;
+  let finalAllQuota = primaryResult.allQuota;
+
+  // If Search Grounding / tool calls hit free-tier 429 quota or tool errors, retry cleanly without tools
+  if (hasTools) {
+    console.log('[Gemini] Tool-grounded pass failed; falling back to standard model generation without search tools...');
+    const fallbackResult = await runPass(false);
+    if (fallbackResult.response) {
+      return fallbackResult.response;
+    }
+    finalError = fallbackResult.lastError || finalError;
+    finalAllQuota = fallbackResult.allQuota;
+  }
+
+  if (finalAllQuota && finalError) {
     geminiRateLimitedUntil = Date.now() + 8000;
   }
 
-  throw lastError || new Error('All fallback models failed to generate content');
+  throw finalError || new Error('All fallback models failed to generate content');
 }
 
 function svgDataUri(svg: string): string {

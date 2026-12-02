@@ -31,7 +31,7 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
   const [text, setText] = useState('');
   const [useRag, setUseRag] = useState(true);
   const [thinkMode, setThinkMode] = useState(false);
-  const [webSearchEnabled, setWebSearchEnabled] = useState(true);
+  const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [deepResearchMode, setDeepResearchMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
@@ -43,7 +43,7 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
 
   const [pinnedSessionIds, setPinnedSessionIds] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('netech_pinned_chats');
+      const saved = localStorage.getItem('joshnet_pinned_chats') || localStorage.getItem('netech_pinned_chats');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -88,7 +88,8 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
   // Persist pinned sessions
   useEffect(() => {
     try {
-      localStorage.setItem('netech_pinned_chats', JSON.stringify(pinnedSessionIds));
+      localStorage.setItem('joshnet_pinned_chats', JSON.stringify(pinnedSessionIds));
+      localStorage.removeItem('netech_pinned_chats');
     } catch {}
   }, [pinnedSessionIds]);
 

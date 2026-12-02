@@ -1,4 +1,4 @@
-# NET LEARN – Interactive Technical Learning & Systems Engineering Platform
+# JoshNet Elearning – Interactive Technical Learning & Systems Engineering Platform
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue.svg)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19.0-61dafb.svg)](https://react.dev/)
