@@ -3076,10 +3076,100 @@ app.delete('/api/chats/:id', (req, res) => {
   res.json({ message: 'Chat deleted.' });
 });
 
+function sanitizeGeneratedSvg(raw: string, fallbackTitle: string): string {
+  const match = raw.match(/<svg[\s\S]*?<\/svg>/i);
+  let svg = match ? match[0] : '';
+  if (!svg) return '';
+  // Strip any active scripts, foreignObject, event handlers, or javascript: URIs
+  svg = svg
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '')
+    .trim();
+  if (!/xmlns\s*=/i.test(svg)) {
+    svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  if (!/viewBox\s*=/i.test(svg)) {
+    svg = svg.replace(/^<svg/i, '<svg viewBox="0 0 1024 640"');
+  }
+  if (!svg.includes('<title')) {
+    const safeTitle = fallbackTitle.replace(/[<>&"']/g, '').slice(0, 80);
+    svg = svg.replace(/(<svg[^>]*>)/i, `$1<title>${safeTitle}</title>`);
+  }
+  return svg;
+}
+
+async function generateCustomSvgVisual(promptText: string, styleHint = 'modern high-detail illustration & diagram', aspectRatio = '16:9'): Promise<{ imageUrl: string; caption: string; format: string }> {
+  const dimensions = aspectRatio === '1:1'
+    ? { w: 800, h: 800 }
+    : aspectRatio === '9:16'
+      ? { w: 640, h: 1024 }
+      : { w: 1024, h: 640 };
+
+  const visualPrompt = `You are a master vector illustrator and technical visual designer for JoshNet Elearning.
+Create a complete, rich, publication-grade SVG image that fulfills this exact request:
+"${promptText}"
+
+Design specifications:
+- Style direction: ${styleHint}
+- Root element MUST use: viewBox="0 0 ${dimensions.w} ${dimensions.h}" width="${dimensions.w}" height="${dimensions.h}"
+- Use layered <defs> with vibrant linearGradient / radialGradient fills, subtle glow/shadow filters, clean composition, rich background scenery/grid, detailed custom vector shapes/icons/characters/objects, and crisp readable labels where helpful.
+- Ensure strong contrast, balanced framing inside 0..${dimensions.w} x 0..${dimensions.h}, and NO clipped text or overflowing elements.
+- Do NOT include <script>, <foreignObject>, external <image> URLs, or inline event handlers (onclick, onload, etc.). Only pure self-contained vector SVG elements (<rect>, <circle>, <ellipse>, <path>, <polygon>, <line>, <polyline>, <text>, <g>, <defs>, gradients, filters).
+- Return strictly valid JSON with "caption" (1-2 friendly sentences describing the generated visual) and "svg" (the complete <svg>...</svg> string).`;
+
+  const response = await callGeminiWithRetry({
+    model: 'gemini-4-hydrogen',
+    contents: visualPrompt,
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          caption: { type: Type.STRING },
+          svg: { type: Type.STRING }
+        },
+        required: ['caption', 'svg']
+      }
+    }
+  });
+
+  const rawText = (response.text || '{}').trim();
+  const parsed = JSON.parse(rawText);
+  const cleanSvg = sanitizeGeneratedSvg(String(parsed.svg || ''), promptText);
+  if (!cleanSvg) {
+    throw new Error('The AI did not return a valid vector image. Please rephrase your image description and try again.');
+  }
+  const imageUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cleanSvg)}`;
+  const caption = String(parsed.caption || `Generated visual for: ${promptText}`);
+  return { imageUrl, caption, format: 'svg' };
+}
+
+// Standalone AI Image Generation endpoint for JoshNet AI
+app.post('/api/ai/generate-image', async (req, res) => {
+  const { prompt, style, aspectRatio, userId } = req.body || {};
+  if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+    return res.status(400).json({ error: 'Image prompt is required.' });
+  }
+  if (!isGeminiAvailable()) {
+    return res.status(503).json({ error: 'Gemini API key is not configured.' });
+  }
+  if (userId) db.incrementAiUsage(String(userId));
+  try {
+    const result = await generateCustomSvgVisual(prompt.trim(), style || 'vivid vector artwork and clear composition', aspectRatio || '16:9');
+    return res.json(result);
+  } catch (err: any) {
+    const isQuota = isQuotaOrRateLimitError(err);
+    const errMessage = formatFriendlyGeminiError(err);
+    return res.status(isQuota ? 429 : 502).json({ error: errMessage });
+  }
+});
+
 // AI Chat Assistant (with Memory & RAG)
 app.post('/api/chats/:id/message', async (req, res) => {
   const { id } = req.params;
-  const { text, userId, useRag, thinkMode, webSearch, deepResearch, model: reqModel } = req.body;
+  const { text, userId, useRag, thinkMode, webSearch, deepResearch, imageMode, model: reqModel } = req.body;
 
   if (!text || !userId) return res.status(400).json({ error: 'Missing message text or user ID.' });
 
@@ -3454,6 +3544,9 @@ app.post('/api/chats/:id/message', async (req, res) => {
   }
 
   const isLinkRequest = /(link|website|url|portal|docs|documentation|download|site|webpage|address)/i.test(text);
+  const isImageGenerationRequest =
+    Boolean(imageMode) ||
+    /\b(generate|create|draw|design|make|sketch|illustrate|visualize|paint|render)\b[\s\S]{0,45}\b(image|picture|photo|illustration|diagram|poster|logo|chart|topology|artwork|graphic|banner|icon|wallpaper|drawing)\b/i.test(text);
 
   if (!isGeminiAvailable()) {
     const errorMsg = 'Gemini API key is not configured on this deployment. Please set the GEMINI_API_KEY environment variable in your hosting dashboard (e.g. Vercel Settings > Environment Variables).';
@@ -3471,6 +3564,31 @@ app.post('/api/chats/:id/message', async (req, res) => {
   }
 
   try {
+    if (isImageGenerationRequest) {
+      const visualPrompt = isRag && ragContext
+        ? `${text}\n\nIncorporate accurate labels/details from this course context if relevant:\n${ragContext.slice(0, 900)}`
+        : text;
+      const generated = await generateCustomSvgVisual(visualPrompt);
+      const aiMsg: ChatMessage = {
+        id: `msg_${Date.now()}_nit_img_${Math.random().toString(36).substring(2, 9)}`,
+        sender: 'ai',
+        text: `${generated.caption}\n\n*You can zoom in or download this generated image as PNG or SVG below.*`,
+        timestamp: new Date().toISOString(),
+        isRag,
+        sources: sourcesUsed,
+        images: [
+          {
+            url: generated.imageUrl,
+            alt: text.slice(0, 120),
+            prompt: text,
+            format: generated.format
+          }
+        ]
+      };
+      db.updateChat(id, { messages: [...updatedMessages, aiMsg] });
+      return res.json({ message: aiMsg });
+    }
+
     // Build structural conversation history (last 10 messages for rich context)
     const historyPrompts = updatedMessages.slice(-10).map(m => {
       return `${m.sender === 'user' ? 'User' : 'Assistant'}: ${m.text}`;

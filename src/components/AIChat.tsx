@@ -33,6 +33,8 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
   const [thinkMode, setThinkMode] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [deepResearchMode, setDeepResearchMode] = useState(false);
+  const [imageMode, setImageMode] = useState(false);
+  const [zoomedImage, setZoomedImage] = useState<{ url: string; alt: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -176,10 +178,11 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
     }
   };
 
-  const handleSendMessage = async (customText?: string) => {
+  const handleSendMessage = async (customText?: string, forceImageMode?: boolean) => {
     const rawContent = customText || text;
     if (!rawContent.trim() && attachedFiles.length === 0) return;
 
+    const effectiveImageMode = forceImageMode ?? imageMode;
     let messageContent = rawContent.trim();
     if (attachedFiles.length > 0) {
       const fileNames = attachedFiles.map(f => f.name).join(', ');
@@ -247,7 +250,8 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
           useRag,
           thinkMode,
           webSearch: webSearchEnabled,
-          deepResearch: deepResearchMode
+          deepResearch: deepResearchMode,
+          imageMode: effectiveImageMode
         })
       });
 
@@ -562,9 +566,9 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
       id: 'image',
       icon: <ImageIcon className="w-4 h-4 text-sky-500" />,
       title: 'Create image',
-      subtitle: 'Visualize anything',
+      subtitle: 'Generate custom image from your prompt',
       action: () => {
-        setText('Create a detailed technical diagram architecture for: ');
+        setImageMode(true);
         setShowPlusMenu(false);
       }
     },
@@ -689,7 +693,10 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
         {sidebarOpen && (
           <div className="px-3 pb-2 space-y-0.5 text-xs text-gray-500 dark:text-gray-400 font-medium shrink-0 border-b border-gray-200 dark:border-white/[0.04]">
             <button 
-              onClick={() => handleSendMessage('Generate an architectural diagram of OSI vs TCP/IP protocols.')}
+              onClick={() => {
+                setImageMode(true);
+                handleSendMessage('Generate a modern visual diagram of OSI 7-Layer Model vs TCP/IP protocol suite', true);
+              }}
               className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg hover:bg-gray-200/60 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition cursor-pointer text-left"
             >
               <ImageIcon className="w-4 h-4 text-sky-500 shrink-0" />
@@ -900,13 +907,26 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
               )}
             </div>
 
-            {/* Scope / RAG Badge */}
-            <span className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
-              webSearchEnabled ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' : 'bg-gray-500/10 text-gray-400'
-            }`}>
-              <Globe className="w-3 h-3" />
-              <span>Search Grounded</span>
-            </span>
+            {/* Scope / Mode Badges */}
+            <div className="hidden sm:flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setImageMode(prev => !prev)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition cursor-pointer ${
+                  imageMode ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30' : 'bg-gray-500/10 text-gray-400 hover:text-gray-200'
+                }`}
+                title="Toggle AI Image Generation Mode"
+              >
+                <ImageIcon className="w-3 h-3" />
+                <span>{imageMode ? 'Image Studio ON' : 'Image Mode'}</span>
+              </button>
+              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                webSearchEnabled ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' : 'bg-gray-500/10 text-gray-400'
+              }`}>
+                <Globe className="w-3 h-3" />
+                <span>Search Grounded</span>
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -987,14 +1007,29 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
                         handleSendMessage();
                       }
                     }}
-                    placeholder="Ask JoshNet AI (or press Enter)..."
+                    placeholder={imageMode ? 'Describe the image or diagram you want JoshNet AI to create...' : 'Ask JoshNet AI (or press Enter)...'}
                     className={`flex-1 bg-transparent border-0 focus:outline-none text-sm font-medium px-2 ${
                       darkMode ? 'text-gray-100 placeholder-gray-400' : 'text-gray-900 placeholder-gray-400'
                     }`}
                   />
 
-                  {/* Right side controls: Think + Mic + Send/Stop */}
+                  {/* Right side controls: Image + Think + Mic + Send/Stop */}
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {/* Image Mode Button */}
+                    <button
+                      type="button"
+                      onClick={() => setImageMode(prev => !prev)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer select-none ${
+                        imageMode
+                          ? 'bg-sky-600 text-white shadow-xs ring-2 ring-sky-400/40'
+                          : (darkMode ? 'text-gray-400 hover:text-white hover:bg-white/5' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100')
+                      }`}
+                      title="Generate custom image from your prompt"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Image</span>
+                    </button>
+
                     {/* Think Button */}
                     <button
                       type="button"
@@ -1115,6 +1150,75 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
 
                       {renderMessageContent(msg.text, isUser, msg.id || `msg_${idx}`)}
 
+                      {/* Generated Images Gallery */}
+                      {msg.images && msg.images.length > 0 && (
+                        <div className="mt-4 space-y-3">
+                          {msg.images.map((img, iIdx) => (
+                            <div
+                              key={iIdx}
+                              className={`rounded-2xl overflow-hidden border ${
+                                darkMode ? 'bg-slate-950 border-white/10' : 'bg-white border-gray-200'
+                              } shadow-lg`}
+                            >
+                              <div className="relative bg-slate-950 flex items-center justify-center p-2">
+                                <img
+                                  src={img.url}
+                                  alt={img.alt || 'Generated image'}
+                                  onClick={() => setZoomedImage({ url: img.url, alt: img.alt || 'Generated visual' })}
+                                  className="w-full max-h-[420px] object-contain rounded-xl cursor-zoom-in"
+                                />
+                              </div>
+                              <div className={`px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t text-xs ${
+                                darkMode ? 'bg-slate-900/90 border-white/5 text-gray-300' : 'bg-gray-50 border-gray-200 text-gray-700'
+                              }`}>
+                                <span className="truncate max-w-[260px] text-[11px] font-medium">
+                                  {img.alt || 'JoshNet AI Generated Image'}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setZoomedImage({ url: img.url, alt: img.alt || 'Generated visual' })}
+                                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold transition cursor-pointer"
+                                  >
+                                    Zoom
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const imageEl = new Image();
+                                      imageEl.onload = () => {
+                                        const canvas = document.createElement('canvas');
+                                        canvas.width = imageEl.naturalWidth || 1024;
+                                        canvas.height = imageEl.naturalHeight || 640;
+                                        const ctx = canvas.getContext('2d');
+                                        if (ctx) {
+                                          ctx.drawImage(imageEl, 0, 0, canvas.width, canvas.height);
+                                          const a = document.createElement('a');
+                                          a.href = canvas.toDataURL('image/png');
+                                          a.download = `joshnet-ai-${Date.now()}.png`;
+                                          a.click();
+                                        }
+                                      };
+                                      imageEl.src = img.url;
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                                  >
+                                    <Download className="w-3 h-3" /> PNG
+                                  </button>
+                                  <a
+                                    href={img.url}
+                                    download={`joshnet-ai-${Date.now()}.svg`}
+                                    className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold flex items-center gap-1 transition"
+                                  >
+                                    <Download className="w-3 h-3" /> SVG
+                                  </a>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
                       {/* Source references */}
                       {msg.sources && msg.sources.length > 0 && (
                         <div className="mt-3 pt-3 border-t border-gray-200 dark:border-white/10 flex flex-wrap gap-1.5 items-center">
@@ -1225,13 +1329,27 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
                       handleSendMessage();
                     }
                   }}
-                  placeholder="Ask JoshNet AI (or press Enter)..."
+                  placeholder={imageMode ? 'Describe the image or diagram you want JoshNet AI to create...' : 'Ask JoshNet AI (or press Enter)...'}
                   className={`flex-1 bg-transparent border-0 focus:outline-none text-sm font-medium px-2 ${
                     darkMode ? 'text-gray-100 placeholder-gray-400' : 'text-gray-900 placeholder-gray-400'
                   }`}
                 />
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setImageMode(prev => !prev)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer select-none ${
+                      imageMode
+                        ? 'bg-sky-600 text-white shadow-xs ring-2 ring-sky-400/40'
+                        : (darkMode ? 'text-gray-400 hover:text-white hover:bg-white/5' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100')
+                    }`}
+                    title="Generate custom image from your prompt"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Image</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setThinkMode(!thinkMode)}
@@ -1449,6 +1567,40 @@ export default function AIChat({ userId, user, documents, initialDocId, darkMode
                   <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* 5. IMAGE ZOOM LIGHTBOX MODAL                                  */}
+      {/* ------------------------------------------------------------- */}
+      {zoomedImage && (
+        <div
+          onClick={() => setZoomedImage(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-5xl w-full bg-slate-950 border border-white/10 rounded-3xl overflow-hidden shadow-2xl"
+          >
+            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between text-white">
+              <span className="text-xs font-bold truncate pr-4">{zoomedImage.alt}</span>
+              <button
+                type="button"
+                onClick={() => setZoomedImage(null)}
+                className="p-1.5 rounded-full hover:bg-white/10 text-gray-300 hover:text-white cursor-pointer"
+                title="Close preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 flex items-center justify-center bg-[#060a14] max-h-[82vh] overflow-auto">
+              <img
+                src={zoomedImage.url}
+                alt={zoomedImage.alt}
+                className="max-w-full max-h-[75vh] object-contain rounded-xl"
+              />
             </div>
           </div>
         </div>

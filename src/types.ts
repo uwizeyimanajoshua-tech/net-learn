@@ -74,6 +74,7 @@ export interface ChatMessage {
   isRag?: boolean; // indicates if RAG context was used
   sources?: string[]; // retrieved document section titles
   isError?: boolean; // indicates if the message is an error notification
+  images?: Array<{ url: string; alt: string; prompt?: string; format?: string }>;
 }
 
 export interface ChatSession {
