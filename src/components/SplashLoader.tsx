@@ -1,25 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import joshnetLogo from '../assets/images/joshnet_logo.png';
+import splashRingGif from '../assets/images/splash_ring.gif';
 
 interface SplashLoaderProps {
   onFinish: () => void;
   durationMs?: number;
 }
-
-const SPOKES = [
-  { angle: 0, color: '#0000A8' },
-  { angle: 30, color: '#B4F0FF' },
-  { angle: 60, color: '#9AE4FF' },
-  { angle: 90, color: '#7FD6FF' },
-  { angle: 120, color: '#63C6FF' },
-  { angle: 150, color: '#48B4FF' },
-  { angle: 180, color: '#2F9BFF' },
-  { angle: 210, color: '#1A7EFF' },
-  { angle: 240, color: '#0A5EFF' },
-  { angle: 270, color: '#0033FF' },
-  { angle: 300, color: '#0019FA' },
-  { angle: 330, color: '#0008D6' },
-];
 
 export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoaderProps) {
   const [fadingOut, setFadingOut] = useState(false);
@@ -45,34 +31,28 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
       role="status"
       aria-live="polite"
       aria-label="Loading JoshNet Elearning"
-      className={`fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center px-6 transition-opacity duration-500 ${
+      className={`fixed inset-0 z-[100] bg-[#000011] flex flex-col items-center justify-center px-6 transition-opacity duration-500 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <div className="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center">
-        {/* 12-Spoke Blue Gradient Radial Ring */}
-        <svg
-          viewBox="0 0 220 220"
-          className="absolute inset-0 w-full h-full joshnet-radial-spin"
+      {/* Swirling Multi-Color Ring GIF with JoshNet Elearning Logo Centered Inside */}
+      <div className="relative w-60 h-60 sm:w-64 sm:h-64 flex items-center justify-center">
+        <img
+          src={splashRingGif}
+          alt=""
           aria-hidden="true"
-        >
-          {SPOKES.map((spoke) => (
-            <rect
-              key={spoke.angle}
-              x="100"
-              y="8"
-              width="20"
-              height="44"
-              rx="10"
-              ry="10"
-              fill={spoke.color}
-              transform={`rotate(${spoke.angle} 110 110)`}
-            />
-          ))}
-        </svg>
+          className="absolute inset-0 w-full h-full object-contain select-none pointer-events-none"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            if (!e.currentTarget.dataset.fallback) {
+              e.currentTarget.dataset.fallback = '1';
+              e.currentTarget.src = '/splash_ring.gif';
+            }
+          }}
+        />
 
-        {/* App Logo Centered Inside Ring */}
-        <div className="relative z-10 w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white flex items-center justify-center p-2">
+        {/* Crisp Circular Emblem Holding App Logo Inside the Ring */}
+        <div className="relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-white flex items-center justify-center p-2.5 shadow-lg">
           <img
             src={joshnetLogo}
             alt="JoshNet Elearning Logo"
@@ -88,11 +68,11 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
         </div>
       </div>
 
-      <div className="mt-6 text-center space-y-1.5">
-        <h2 className="font-display font-bold text-xl sm:text-2xl tracking-tight text-slate-900">
+      <div className="mt-5 text-center space-y-1.5">
+        <h2 className="font-display font-bold text-xl sm:text-2xl tracking-wide text-white">
           JoshNet Elearning
         </h2>
-        <p className="text-xs sm:text-sm font-medium text-slate-600">
+        <p className="text-xs sm:text-sm font-medium text-slate-300 tracking-wide">
           Networking and Internet Technology
         </p>
       </div>
