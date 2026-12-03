@@ -31,7 +31,7 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
       role="status"
       aria-live="polite"
       aria-label="Loading JoshNet Elearning"
-      className={`fixed inset-0 z-[100] bg-[#000011] flex flex-col items-center justify-center px-6 transition-opacity duration-500 ${
+      className={`fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center px-6 transition-opacity duration-500 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -46,13 +46,13 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
           onError={(e) => {
             if (!e.currentTarget.dataset.fallback) {
               e.currentTarget.dataset.fallback = '1';
-              e.currentTarget.src = '/splash_ring.gif';
+              e.currentTarget.src = '/splash_ring.gif?v=2';
             }
           }}
         />
 
-        {/* Crisp Circular Emblem Holding App Logo Inside the Ring */}
-        <div className="relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-white flex items-center justify-center p-2.5 shadow-lg">
+        {/* App Logo Centered Cleanly Inside the Ring */}
+        <div className="relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-white flex items-center justify-center p-2">
           <img
             src={joshnetLogo}
             alt="JoshNet Elearning Logo"
@@ -69,10 +69,10 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
       </div>
 
       <div className="mt-5 text-center space-y-1.5">
-        <h2 className="font-display font-bold text-xl sm:text-2xl tracking-wide text-white">
+        <h2 className="font-display font-bold text-xl sm:text-2xl tracking-tight text-slate-900">
           JoshNet Elearning
         </h2>
-        <p className="text-xs sm:text-sm font-medium text-slate-300 tracking-wide">
+        <p className="text-xs sm:text-sm font-medium text-slate-600">
           Networking and Internet Technology
         </p>
       </div>
