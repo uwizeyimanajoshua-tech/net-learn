@@ -40,11 +40,6 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
     };
   }, [durationMs, onFinish]);
 
-  const handleSkip = () => {
-    setFadingOut(true);
-    window.setTimeout(onFinish, 220);
-  };
-
   return (
     <div
       role="status"
@@ -97,18 +92,10 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
         <h2 className="font-display font-bold text-xl sm:text-2xl tracking-tight text-slate-900">
           JoshNet Elearning
         </h2>
-        <p className="text-xs sm:text-sm font-medium text-slate-500">
-          Preparing your Networking &amp; IT learning workspace...
+        <p className="text-xs sm:text-sm font-medium text-slate-600">
+          Networking and Internet Technology
         </p>
       </div>
-
-      <button
-        type="button"
-        onClick={handleSkip}
-        className="mt-6 px-4 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-      >
-        Skip
-      </button>
     </div>
   );
 }
