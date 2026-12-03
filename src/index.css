@@ -71,3 +71,24 @@
 .hover-scale-up:hover {
   transform: translateY(-4px) scale(1.01);
 }
+
+@keyframes joshnet-radial-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.joshnet-radial-spin {
+  animation: joshnet-radial-spin 1.15s linear infinite;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .joshnet-radial-spin {
+    animation-duration: 6s;
+  }
+}

@@ -25,6 +25,7 @@ import { db as firestoreDb, ensureFirestoreOnline, handleFirestoreError, Operati
 import { Document, StudentProgress, CategoryName, CATEGORIES } from './types.js';
 import { SIDEBAR_CATEGORIES } from './data/chapters.js';
 import joshnetLogo from './assets/images/joshnet_logo.png';
+import SplashLoader from './components/SplashLoader.js';
 import {
   GUEST_USER,
   GUEST_TOKEN,
@@ -41,6 +42,7 @@ export default function App() {
   const [token, setToken] = useState<string>(() => initialSession.token);
   const [showAuthOverlay, setShowAuthOverlay] = useState(false);
   const [authInitialTab, setAuthInitialTab] = useState<'google' | 'standard'>('google');
+  const [showSplash, setShowSplash] = useState(true);
   
   // Navigation
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -471,6 +473,7 @@ export default function App() {
 
   return (
     <div className={`min-h-screen font-sans ${darkMode ? 'bg-[#0b1116] text-slate-200' : 'bg-gray-50 text-gray-900'} flex flex-col transition-colors duration-300`}>
+      {showSplash && <SplashLoader onFinish={() => setShowSplash(false)} durationMs={4000} />}
 
       {/* 1. STICKY TOP NAVIGATION BAR (W3Schools visual layout alignment) */}
       <header className={`sticky top-0 z-50 h-16 border-b flex items-center justify-between px-3 sm:px-6 backdrop-blur-xl transition-all ${
