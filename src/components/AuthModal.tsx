@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Mail, Lock, User, Key, CheckCircle, ArrowRight, Eye, EyeOff, Sparkles, AlertCircle, X, ShieldCheck } from 'lucide-react';
 import { authenticateWithGoogle } from '../firebase';
 import { saveSession } from '../utils/session.js';
+import joshnetLogo from '../assets/images/joshnet_logo.png';
 
 interface AuthModalProps {
   onSuccess: (userData: any, token: string) => void;
@@ -356,8 +357,19 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
     }`}>
       {/* Brand Header */}
       <div className="text-center mb-6">
-        <div className="inline-flex p-3 bg-gradient-to-tr from-indigo-600 via-teal-600 to-emerald-500 rounded-2xl text-white shadow-lg mb-3">
-          <Sparkles className="w-5 h-5" />
+        <div className="flex justify-center mb-3">
+          <img
+            src={joshnetLogo}
+            alt="JoshNet Elearning Logo"
+            className="w-16 h-16 shrink-0 object-contain rounded-2xl bg-white p-1.5 shadow-md border border-slate-200/80"
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              if (!e.currentTarget.dataset.fallback) {
+                e.currentTarget.dataset.fallback = '1';
+                e.currentTarget.src = '/logo.png?v=4';
+              }
+            }}
+          />
         </div>
         <h3 className="font-display font-black text-2xl tracking-tight">
           {mode === 'login' && 'Sign In to JoshNet Elearning'}

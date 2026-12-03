@@ -89,9 +89,17 @@ app.use(express.urlencoded({ limit: '110mb', extended: true }));
 // SEO & Security Headers
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  // Cache public static assets
-  if (req.url.match(/\.(jpg|jpeg|png|gif|ico|svg|webp|woff|woff2|ttf)$/)) {
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  const reqPath = (req.path || req.url || '').split('?')[0];
+  if (reqPath.match(/\.(jpg|jpeg|png|gif|ico|svg|webp|woff|woff2|ttf)$/i)) {
+    const isHashedProdAsset =
+      process.env.NODE_ENV === 'production' &&
+      reqPath.startsWith('/assets/') &&
+      /-[a-zA-Z0-9_-]{6,}\./.test(reqPath);
+    if (isHashedProdAsset) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    }
   }
   next();
 });

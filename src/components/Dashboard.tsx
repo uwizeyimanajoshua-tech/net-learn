@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { StudentProgress, Document, CategoryName, CATEGORIES } from '../types.js';
 import ImageCarousel from './ImageCarousel.js';
-import joshnetLogo from '../assets/images/joshnet_logo.jpg';
+import joshnetLogo from '../assets/images/joshnet_logo.png';
 
 interface DashboardProps {
   progress: StudentProgress | null;
@@ -84,6 +84,21 @@ export default function Dashboard({ progress, documents, onNavigateToSection, on
         <div className="absolute bottom-0 left-0 w-80 h-80 bg-gradient-to-tr from-blue-500/5 to-transparent rounded-full blur-[80px] pointer-events-none" />
 
         <div className="max-w-3xl mx-auto text-center space-y-6 relative z-10">
+          <div className="flex justify-center">
+            <img
+              src={joshnetLogo}
+              alt="JoshNet Elearning Logo"
+              className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 object-contain rounded-2xl bg-white p-1.5 shadow-md border border-teal-200/80"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (!e.currentTarget.dataset.fallback) {
+                  e.currentTarget.dataset.fallback = '1';
+                  e.currentTarget.src = '/logo.png?v=4';
+                }
+              }}
+            />
+          </div>
+
           <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-wider uppercase ${
             darkMode ? 'bg-teal-500/10 text-teal-400 border border-teal-500/20' : 'bg-teal-100 text-teal-900 border border-teal-200'
           }`}>
@@ -645,9 +660,14 @@ export default function Dashboard({ progress, documents, onNavigateToSection, on
               <img 
                 src={joshnetLogo} 
                 alt="JoshNet Elearning Logo" 
-                className="w-9 h-9 object-contain rounded-lg bg-white shadow-sm border border-slate-200/80"
+                className="w-12 h-12 shrink-0 object-contain rounded-xl bg-white p-0.5 shadow-sm border border-slate-200/80"
                 referrerPolicy="no-referrer"
-                onError={(e) => { e.currentTarget.src = '/logo.jpg?v=3'; }}
+                onError={(e) => {
+                  if (!e.currentTarget.dataset.fallback) {
+                    e.currentTarget.dataset.fallback = '1';
+                    e.currentTarget.src = '/logo.png?v=4';
+                  }
+                }}
               />
               <span className={`font-display font-black text-base ${darkMode ? 'text-white' : 'text-gray-900'}`}>
                 JoshNet Elearning

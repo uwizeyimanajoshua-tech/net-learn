@@ -3,7 +3,7 @@ import { BookOpen, Sparkles, Brain, Cpu, GraduationCap, LayoutGrid, Server, Term
 import { motion } from 'motion/react';
 import { CATEGORIES } from '../types.js';
 import ImageCarousel from './ImageCarousel.js';
-import joshnetLogo from '../assets/images/joshnet_logo.jpg';
+import joshnetLogo from '../assets/images/joshnet_logo.png';
 
 interface LandingPageProps {
   onEnterApp: () => void;
@@ -42,9 +42,14 @@ export default function LandingPage({ onEnterApp, darkMode, setDarkMode, onOpenA
               src={joshnetLogo}
               alt="JoshNet Elearning Logo"
               id="brand-logo"
-              className="w-10 h-10 object-contain rounded-xl bg-white shadow-sm border border-slate-200/80"
+              className="w-11 h-11 shrink-0 object-contain rounded-xl bg-white p-0.5 shadow-sm border border-slate-200/80"
               referrerPolicy="no-referrer"
-              onError={(e) => { e.currentTarget.src = '/logo.jpg?v=3'; }}
+              onError={(e) => {
+                if (!e.currentTarget.dataset.fallback) {
+                  e.currentTarget.dataset.fallback = '1';
+                  e.currentTarget.src = '/logo.png?v=4';
+                }
+              }}
             />
             <span className="font-display font-bold text-xl tracking-tight bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 bg-clip-text text-transparent">
               JoshNet Elearning

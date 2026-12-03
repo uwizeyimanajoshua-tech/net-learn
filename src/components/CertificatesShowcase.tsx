@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Award, Shield, FileCheck, CheckCircle2, Star, Download, Printer, Share2, Globe, Sparkles } from 'lucide-react';
 import { StudentProgress, Document } from '../types.js';
+import joshnetLogo from '../assets/images/joshnet_logo.png';
 
 interface CertificatesShowcaseProps {
   darkMode: boolean;
@@ -201,9 +202,18 @@ export default function CertificatesShowcase({ darkMode, progress, documents, us
 
                 <div className="space-y-6 relative z-10 max-w-xl mx-auto">
                   <div className="flex justify-center mb-2">
-                    <div className="p-3 bg-teal-500/10 text-teal-400 rounded-full border border-teal-500/20 animate-pulse">
-                      <Shield className="w-8 h-8" />
-                    </div>
+                    <img
+                      src={joshnetLogo}
+                      alt="JoshNet Elearning Official Seal"
+                      className="w-16 h-16 shrink-0 object-contain rounded-2xl bg-white p-1.5 shadow-sm border border-teal-500/25"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (!e.currentTarget.dataset.fallback) {
+                          e.currentTarget.dataset.fallback = '1';
+                          e.currentTarget.src = '/logo.png?v=4';
+                        }
+                      }}
+                    />
                   </div>
 
                   <h1 className="font-display font-black text-2xl sm:text-3xl tracking-widest text-teal-500 uppercase">

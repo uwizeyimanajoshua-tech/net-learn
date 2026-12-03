@@ -3,6 +3,7 @@ import {
   Globe, ShieldCheck, Cpu, Star, ArrowRight, Heart, Users, Landmark, 
   MapPin, HelpCircle, ChevronRight, MessageCircle, Sparkles 
 } from 'lucide-react';
+import joshnetLogo from '../assets/images/joshnet_logo.png';
 
 interface DictionaryItem {
   english: string;
@@ -65,18 +66,32 @@ export default function AboutUs({ darkMode }: AboutUsProps) {
       <div className={`relative p-8 sm:p-12 rounded-[2.5rem] border ${
         darkMode ? 'bg-gradient-to-br from-teal-950/20 to-slate-900 border-white/5' : 'bg-gradient-to-br from-teal-50 to-white border-teal-100 shadow-sm'
       }`}>
-        <div className="max-w-2xl space-y-4">
-          <div className="inline-flex items-center gap-1 text-teal-500 font-black text-xs uppercase tracking-widest font-mono">
-            <Landmark className="w-4 h-4" /> Networking &amp; Internet Technology
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-6">
+          <img
+            src={joshnetLogo}
+            alt="JoshNet Elearning Logo"
+            className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 object-contain rounded-2xl bg-white p-1.5 shadow-md border border-teal-200/80"
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              if (!e.currentTarget.dataset.fallback) {
+                e.currentTarget.dataset.fallback = '1';
+                e.currentTarget.src = '/logo.png?v=4';
+              }
+            }}
+          />
+          <div className="max-w-2xl space-y-4">
+            <div className="inline-flex items-center gap-1 text-teal-500 font-black text-xs uppercase tracking-widest font-mono">
+              <Landmark className="w-4 h-4" /> Networking &amp; Internet Technology
+            </div>
           <h1 className={`font-display text-3xl sm:text-4xl font-black tracking-tight leading-tight ${
             darkMode ? 'text-white' : 'text-teal-950'
           }`}>
             About JoshNet Elearning – Interactive Technical Education Hub
           </h1>
-          <p className="text-xs sm:text-sm leading-relaxed text-gray-500">
-            Founded and created by <strong>Uwizeyimana Joshua</strong>, <strong>JoshNet Elearning</strong> (<strong>JoshNet Learning</strong>) is built around <strong>Networking and Internet Technology</strong>. Our mission is to democratize training for Networking, Wide Area Networks, Linux operations, Windows Server administration, Cyber Security, and programming with context-grounded AI mentors and interactive sandboxes.
-          </p>
+            <p className="text-xs sm:text-sm leading-relaxed text-gray-500">
+              Founded and created by <strong>Uwizeyimana Joshua</strong>, <strong>JoshNet Elearning</strong> (<strong>JoshNet Learning</strong>) is built around <strong>Networking and Internet Technology</strong>. Our mission is to democratize training for Networking, Wide Area Networks, Linux operations, Windows Server administration, Cyber Security, and programming with context-grounded AI mentors and interactive sandboxes.
+            </p>
+          </div>
         </div>
       </div>
 

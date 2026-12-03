@@ -24,7 +24,7 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db as firestoreDb, ensureFirestoreOnline, handleFirestoreError, OperationType, signOutFirebase } from './firebase.js';
 import { Document, StudentProgress, CategoryName, CATEGORIES } from './types.js';
 import { SIDEBAR_CATEGORIES } from './data/chapters.js';
-import joshnetLogo from './assets/images/joshnet_logo.jpg';
+import joshnetLogo from './assets/images/joshnet_logo.png';
 import {
   GUEST_USER,
   GUEST_TOKEN,
@@ -473,19 +473,24 @@ export default function App() {
     <div className={`min-h-screen font-sans ${darkMode ? 'bg-[#0b1116] text-slate-200' : 'bg-gray-50 text-gray-900'} flex flex-col transition-colors duration-300`}>
 
       {/* 1. STICKY TOP NAVIGATION BAR (W3Schools visual layout alignment) */}
-      <header className={`sticky top-0 z-50 h-16 border-b flex items-center justify-between px-6 backdrop-blur-xl transition-all ${
-        darkMode ? 'bg-[#0f171e]/90 border-white/[0.04]' : 'bg-white/90 border-gray-200 shadow-sm'
+      <header className={`sticky top-0 z-50 h-16 border-b flex items-center justify-between px-3 sm:px-6 backdrop-blur-xl transition-all ${
+        darkMode ? 'bg-[#0f171e]/90 border-white/[0.04]' : 'bg-white/95 border-gray-200 shadow-sm'
       }`}>
         
         {/* Brand identity (Left) */}
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 transition-all" onClick={() => handleNavigateToSection('dashboard')}>
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 transition-all shrink-0" onClick={() => handleNavigateToSection('dashboard')}>
             <img 
               src={joshnetLogo} 
               alt="JoshNet Elearning Logo" 
-              className="w-10 h-10 object-contain rounded-xl bg-white shadow-sm border border-slate-200/80"
+              className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 object-contain rounded-xl bg-white p-0.5 shadow-sm border border-slate-200/90"
               referrerPolicy="no-referrer"
-              onError={(e) => { e.currentTarget.src = '/logo.jpg?v=3'; }}
+              onError={(e) => {
+                if (!e.currentTarget.dataset.fallback) {
+                  e.currentTarget.dataset.fallback = '1';
+                  e.currentTarget.src = '/logo.png?v=4';
+                }
+              }}
             />
             <div className="flex flex-col text-left">
               <span className={`font-display font-black text-base sm:text-lg tracking-tight whitespace-nowrap ${darkMode ? 'text-white' : 'text-gray-900'}`}>
@@ -494,7 +499,7 @@ export default function App() {
             </div>
           </div>
 
-          <span className="text-gray-500/30">|</span>
+          <span className="hidden lg:inline text-gray-500/30">|</span>
           
           {/* Collapsible Left Sidebar Trigger Button (Desktop) */}
           <button
@@ -645,8 +650,15 @@ export default function App() {
 
       {/* 4. MOBILE DRAWER NAVIGATION */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-md lg:hidden pt-20 px-6 space-y-4 animate-fade-in text-left">
-          <div className="text-[10px] font-mono font-bold text-teal-400 uppercase tracking-widest border-b border-white/5 pb-2">JoshNet Elearning Sections</div>
+        <div className="fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-md lg:hidden pt-20 px-6 space-y-4 animate-fade-in text-left overflow-y-auto">
+          <div className="flex items-center gap-3 border-b border-white/10 pb-3">
+            <img
+              src={joshnetLogo}
+              alt="JoshNet Elearning Logo"
+              className="w-11 h-11 shrink-0 object-contain rounded-xl bg-white p-0.5 shadow-sm"
+            />
+            <div className="text-[11px] font-mono font-bold text-teal-400 uppercase tracking-widest">JoshNet Elearning Sections</div>
+          </div>
           {mainNavItems.map(item => (
             <button
               key={item.id}
