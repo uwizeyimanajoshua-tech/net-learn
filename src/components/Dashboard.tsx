@@ -645,9 +645,9 @@ export default function Dashboard({ progress, documents, onNavigateToSection, on
               <img 
                 src={joshnetLogo} 
                 alt="JoshNet Elearning Logo" 
-                className="w-8 h-8 object-contain rounded-lg shadow-sm border border-emerald-500/20"
+                className="w-9 h-9 object-contain rounded-lg bg-white shadow-sm border border-slate-200/80"
                 referrerPolicy="no-referrer"
-                onError={(e) => { e.currentTarget.src = '/logo.jpg'; }}
+                onError={(e) => { e.currentTarget.src = '/logo.jpg?v=3'; }}
               />
               <span className={`font-display font-black text-base ${darkMode ? 'text-white' : 'text-gray-900'}`}>
                 JoshNet Elearning

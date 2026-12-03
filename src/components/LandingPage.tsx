@@ -3,6 +3,7 @@ import { BookOpen, Sparkles, Brain, Cpu, GraduationCap, LayoutGrid, Server, Term
 import { motion } from 'motion/react';
 import { CATEGORIES } from '../types.js';
 import ImageCarousel from './ImageCarousel.js';
+import joshnetLogo from '../assets/images/joshnet_logo.jpg';
 
 interface LandingPageProps {
   onEnterApp: () => void;
@@ -36,10 +37,15 @@ export default function LandingPage({ onEnterApp, darkMode, setDarkMode, onOpenA
       {/* Navigation */}
       <header className="sticky top-0 z-50 backdrop-blur-md border-b transition-colors duration-300 border-gray-200/10 dark:border-white/5">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-gradient-to-tr from-indigo-600 to-emerald-500 rounded-xl text-white shadow-lg">
-              <Sparkles className="w-5 h-5" id="brand-logo" />
-            </div>
+          <div className="flex items-center gap-2.5">
+            <img
+              src={joshnetLogo}
+              alt="JoshNet Elearning Logo"
+              id="brand-logo"
+              className="w-10 h-10 object-contain rounded-xl bg-white shadow-sm border border-slate-200/80"
+              referrerPolicy="no-referrer"
+              onError={(e) => { e.currentTarget.src = '/logo.jpg?v=3'; }}
+            />
             <span className="font-display font-bold text-xl tracking-tight bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 bg-clip-text text-transparent">
               JoshNet Elearning
             </span>

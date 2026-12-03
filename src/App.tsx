@@ -483,9 +483,9 @@ export default function App() {
             <img 
               src={joshnetLogo} 
               alt="JoshNet Elearning Logo" 
-              className="w-10 h-10 object-contain rounded-xl shadow-sm border border-emerald-500/20"
+              className="w-10 h-10 object-contain rounded-xl bg-white shadow-sm border border-slate-200/80"
               referrerPolicy="no-referrer"
-              onError={(e) => { e.currentTarget.src = '/logo.jpg'; }}
+              onError={(e) => { e.currentTarget.src = '/logo.jpg?v=3'; }}
             />
             <div className="flex flex-col text-left">
               <span className={`font-display font-black text-base sm:text-lg tracking-tight whitespace-nowrap ${darkMode ? 'text-white' : 'text-gray-900'}`}>

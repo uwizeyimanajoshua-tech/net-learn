@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Play, RotateCcw, Copy, Check, Download, Sparkles, Terminal,
-  AlertCircle, Code2, X, Maximize2, Minimize2, Binary, Sliders
+  AlertCircle, Code2, X, Maximize2, Minimize2, Binary, Sliders, Wand2
 } from 'lucide-react';
 import { CategoryName } from '../types.js';
 
@@ -381,6 +381,59 @@ int main() {
     return 0;
 }
 `
+  },
+  {
+    id: 'c_pthreads',
+    title: '8. Multithreaded POSIX Pthreads',
+    category: 'Operating Systems',
+    difficulty: 'Advanced',
+    language: 'c',
+    standard: 'c11',
+    description: 'Spawn concurrent POSIX worker threads synchronized with pthread_mutex_t.',
+    expectedOutputHint: 'Runs 3 parallel worker threads accumulating a shared thread-safe counter.',
+    code: `/*
+ * JoshNet Elearning - POSIX Pthreads & Mutex Synchronization
+ */
+#include <stdio.h>
+#include <pthread.h>
+
+typedef struct {
+    int worker_id;
+    long long *shared_sum;
+    pthread_mutex_t *lock;
+} WorkerTask;
+
+void* worker_fn(void *arg) {
+    WorkerTask *task = (WorkerTask*)arg;
+    long long local_total = 0;
+    for (int i = 1; i <= 1000; i++) {
+        local_total += task->worker_id * i;
+    }
+    pthread_mutex_lock(task->lock);
+    *(task->shared_sum) += local_total;
+    printf("[Worker %d] Added %lld to shared sum\\n", task->worker_id, local_total);
+    pthread_mutex_unlock(task->lock);
+    return NULL;
+}
+
+int main() {
+    pthread_t threads[3];
+    WorkerTask tasks[3];
+    pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    long long shared_sum = 0;
+
+    for (int i = 0; i < 3; i++) {
+        tasks[i] = (WorkerTask){ .worker_id = i + 1, .shared_sum = &shared_sum, .lock = &lock };
+        pthread_create(&threads[i], NULL, worker_fn, &tasks[i]);
+    }
+    for (int i = 0; i < 3; i++) {
+        pthread_join(threads[i], NULL);
+    }
+    pthread_mutex_destroy(&lock);
+    printf("Final Thread-Safe Sum: %lld\\n", shared_sum);
+    return 0;
+}
+`
   }
 ];
 
@@ -415,6 +468,11 @@ export default function CProgrammingIDE({
   const [cursorPos, setCursorPos] = useState<{ ln: number; col: number }>({ ln: 1, col: 1 });
 
   const [aiAnalysis, setAiAnalysis] = useState<string>('');
+  const [aiSuggestion, setAiSuggestion] = useState<{ updatedCode: string; explanation: string; highlights: string[] } | null>(null);
+  const [aiGoal, setAiGoal] = useState<string>('');
+  const [showAiBar, setShowAiBar] = useState<boolean>(false);
+  const [aiHybridNote, setAiHybridNote] = useState<string>('');
+  const [hasRuntimeError, setHasRuntimeError] = useState<boolean>(false);
   const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
@@ -447,6 +505,9 @@ export default function CProgrammingIDE({
       setExecutionTime(null);
       setExitCode(null);
       setAiAnalysis('');
+      setAiSuggestion(null);
+      setAiHybridNote('');
+      setHasRuntimeError(false);
     }
   };
 
@@ -455,12 +516,14 @@ export default function CProgrammingIDE({
     setStandard(nextLang === 'cpp' ? 'c++17' : 'c11');
   };
 
-  const handleCompileAndRun = async () => {
-    if (!code.trim() || isRunning) return;
+  const compileAndRunSource = async (sourceCode: string) => {
+    if (!sourceCode.trim() || isRunning) return;
     setIsRunning(true);
     setViewMode('console');
     setConsoleOutput(`Compiling with ${language === 'cpp' ? 'G++' : 'GCC'} (-std=${standard} -${optimization} -Wall -Wextra)...`);
     setCompilerWarnings('');
+    setAiHybridNote('');
+    setHasRuntimeError(false);
     setExecutionTime(null);
     setExitCode(null);
 
@@ -470,7 +533,7 @@ export default function CProgrammingIDE({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          code,
+          code: sourceCode,
           stdin: stdinInput,
           args: cliArgs,
           language,
@@ -485,11 +548,16 @@ export default function CProgrammingIDE({
       if (!res.ok) {
         setConsoleOutput(`[ERROR ${res.status}]: ${data.error || 'Compilation service failed'}`);
         setExitCode(1);
+        setHasRuntimeError(true);
         return;
       }
 
+      if (data.aiNote) {
+        setAiHybridNote(data.aiNote);
+      }
       setExecutionTime(data.executionTimeMs !== undefined ? data.executionTimeMs : elapsed);
-      setExitCode(data.exitCode !== undefined ? data.exitCode : (data.success ? 0 : 1));
+      const nextExit = data.exitCode !== undefined ? data.exitCode : (data.success ? 0 : 1);
+      setExitCode(nextExit);
 
       if (data.compilerOutput && data.compilerOutput.trim()) {
         setCompilerWarnings(data.compilerOutput.trim());
@@ -497,6 +565,7 @@ export default function CProgrammingIDE({
 
       if (data.stage === 'compilation' && !data.success) {
         setConsoleOutput(`[COMPILATION FAILED]:\n${data.compilerOutput || data.stderr}`);
+        setHasRuntimeError(true);
       } else {
         let output = data.stdout || '';
         if (data.stderr && data.stderr.trim()) {
@@ -506,14 +575,18 @@ export default function CProgrammingIDE({
           output = `(Program exited cleanly with code ${data.exitCode ?? 0} and produced no stdout)`;
         }
         setConsoleOutput(output);
+        setHasRuntimeError(nextExit !== 0);
       }
     } catch (err: any) {
       setConsoleOutput(`[CONNECTION ERROR]: Unable to reach compiler backend.\n${err.message}`);
       setExitCode(1);
+      setHasRuntimeError(true);
     } finally {
       setIsRunning(false);
     }
   };
+
+  const handleCompileAndRun = () => compileAndRunSource(code);
 
   const handleGenerateAssembly = async () => {
     setIsCompilingAssembly(true);
@@ -558,6 +631,41 @@ export default function CProgrammingIDE({
       setAiAnalysis(data.aiExplanation || 'Analysis complete. Check pointer safety and bounds.');
     } catch (err: any) {
       setAiAnalysis(`AI Analysis temporarily unavailable: ${err.message}`);
+    } finally {
+      setIsAiLoading(false);
+    }
+  };
+
+  const handleAiCodeAssist = async (mode: 'improve' | 'fix' | 'transform', customGoal?: string) => {
+    if ((!code.trim() && !(customGoal || aiGoal).trim()) || isAiLoading) return;
+    setIsAiLoading(true);
+    setAiSuggestion(null);
+    try {
+      const errCtx = [compilerWarnings, hasRuntimeError ? consoleOutput : ''].filter(Boolean).join('\n');
+      const res = await fetch('/api/ai/code-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          language: language === 'cpp' ? `C++ (${standard})` : `C (${standard})`,
+          mode,
+          errorOutput: mode === 'fix' ? errCtx : '',
+          goal: customGoal !== undefined ? customGoal : aiGoal,
+          userId: user?.id
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAiAnalysis(data.error || 'JoshNet AI could not enhance the code right now.');
+        return;
+      }
+      setAiSuggestion({
+        updatedCode: data.updatedCode,
+        explanation: data.explanation,
+        highlights: data.highlights || []
+      });
+    } catch (err: any) {
+      setAiAnalysis(`JoshNet AI unavailable right now: ${err.message}`);
     } finally {
       setIsAiLoading(false);
     }
@@ -618,7 +726,7 @@ export default function CProgrammingIDE({
               C &amp; C++ Systems Workbench
             </h1>
             <p className={`text-xs mt-1 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-              Native GCC / G++ 12.2 compilation · Live x86_64 Intel disassembly · Stdin &amp; command-line arguments
+              Native GCC / G++ 12.2 compilation · Pthreads &amp; STL · Intel x86_64 disassembly · JoshNet AI Code Assist
             </p>
           </div>
         </div>
@@ -774,7 +882,7 @@ export default function CProgrammingIDE({
               })}
             </div>
 
-            <div className={`pt-2 border-t ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+            <div className={`pt-2 border-t space-y-2 ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
               <button
                 type="button"
                 onClick={handleAnalyzeWithAI}
@@ -786,7 +894,21 @@ export default function CProgrammingIDE({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                <span>{isAiLoading ? 'Analyzing Code...' : 'Explain / Debug Code'}</span>
+                <span>{isAiLoading ? 'Analyzing Code...' : 'Explain Code'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleAiCodeAssist('improve')}
+                disabled={isAiLoading}
+                className={`w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                  darkMode
+                    ? 'bg-emerald-950/40 hover:bg-emerald-900/50 border-emerald-500/30 text-emerald-300'
+                    : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
+                }`}
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>{isAiLoading ? 'Working...' : 'Improve with AI'}</span>
               </button>
             </div>
           </div>
@@ -833,7 +955,18 @@ export default function CProgrammingIDE({
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowAiBar(!showAiBar)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    showAiBar ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'bg-slate-800 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>AI Enhance</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setShowStdin(!showStdin)}
@@ -876,6 +1009,34 @@ export default function CProgrammingIDE({
                 </button>
               </div>
             </div>
+
+            {/* Optional JoshNet AI Enhance / Custom Goal Bar */}
+            {showAiBar && (
+              <div className="p-3 bg-[#0E141D] border-b border-slate-800 flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  type="text"
+                  aria-label="Ask JoshNet AI to enhance or build C/C++ code"
+                  value={aiGoal}
+                  onChange={e => setAiGoal(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAiCodeAssist(aiGoal.trim() ? 'transform' : 'improve');
+                    }
+                  }}
+                  placeholder="Ask JoshNet AI (e.g. 'Add thread-safe queue and fix memory leaks')..."
+                  className="flex-1 min-w-[220px] bg-[#06090F] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleAiCodeAssist(aiGoal.trim() ? 'transform' : 'improve')}
+                  disabled={isAiLoading}
+                  className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                >
+                  {isAiLoading ? 'Enhancing...' : 'Upgrade Code'}
+                </button>
+              </div>
+            )}
 
             {/* Stdin & Argv Drawer */}
             {showStdin && (
@@ -940,6 +1101,53 @@ export default function CProgrammingIDE({
               />
             </div>
           </div>
+
+          {aiSuggestion && (
+            <div className={`p-4 rounded-xl border space-y-2.5 text-xs ${
+              darkMode ? 'bg-emerald-950/25 border-emerald-500/30 text-slate-100' : 'bg-emerald-50 border-emerald-200 text-slate-900'
+            }`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`font-semibold flex items-center gap-1.5 ${darkMode ? 'text-emerald-300' : 'text-emerald-800'}`}>
+                  <Wand2 className="w-4 h-4" /> JoshNet AI Code Upgrade Ready
+                </span>
+                <button type="button" onClick={() => setAiSuggestion(null)} className="cursor-pointer text-slate-400 hover:text-slate-600">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="leading-relaxed">{aiSuggestion.explanation}</p>
+              {aiSuggestion.highlights.length > 0 && (
+                <ul className="list-disc pl-5 space-y-0.5 text-[11px] opacity-90">
+                  {aiSuggestion.highlights.map((h, i) => <li key={i}>{h}</li>)}
+                </ul>
+              )}
+              <div className="flex items-center gap-2 pt-1 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCode(aiSuggestion.updatedCode);
+                    setAiSuggestion(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-semibold text-xs cursor-pointer whitespace-nowrap shrink-0 ${
+                    darkMode ? 'bg-slate-800 hover:bg-slate-700 text-slate-100' : 'bg-white border border-slate-300 hover:bg-slate-100 text-slate-800'
+                  }`}
+                >
+                  Apply to Editor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = aiSuggestion.updatedCode;
+                    setCode(next);
+                    setAiSuggestion(null);
+                    compileAndRunSource(next);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Apply, Compile &amp; Run
+                </button>
+              </div>
+            </div>
+          )}
 
           {aiAnalysis && (
             <div className={`p-4 rounded-xl border space-y-2 text-xs ${
@@ -1032,13 +1240,32 @@ export default function CProgrammingIDE({
             </div>
 
             {viewMode === 'console' && (
-              <div className="p-4 bg-[#06090F] min-h-[170px] max-h-[320px] overflow-auto font-mono text-xs leading-relaxed text-emerald-300">
+              <div className="p-4 bg-[#06090F] min-h-[170px] max-h-[320px] overflow-auto font-mono text-xs leading-relaxed text-emerald-300 space-y-2.5">
+                {aiHybridNote && (
+                  <div className="px-3 py-2 rounded-lg bg-indigo-950/40 border border-indigo-500/30 text-indigo-200 font-sans text-[11px] flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                    <span>{aiHybridNote}</span>
+                  </div>
+                )}
                 {consoleOutput ? (
-                  <pre className="whitespace-pre-wrap">{consoleOutput}</pre>
+                  <pre className={`whitespace-pre-wrap ${hasRuntimeError ? 'text-red-300' : 'text-emerald-300'}`}>{consoleOutput}</pre>
                 ) : (
                   <div className="text-slate-500 flex items-center gap-2 pt-2 font-sans">
                     <Terminal className="w-4 h-4" />
                     <span>Click Compile &amp; Run or press Ctrl+Enter to build and execute your program.</span>
+                  </div>
+                )}
+                {hasRuntimeError && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleAiCodeAssist('fix')}
+                      disabled={isAiLoading}
+                      className="px-3 py-1.5 rounded-md bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 font-sans text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>{isAiLoading ? 'Fixing...' : 'Fix with JoshNet AI'}</span>
+                    </button>
                   </div>
                 )}
                 <div ref={consoleBottomRef} />

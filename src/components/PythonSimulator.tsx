@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Play, RotateCcw, Copy, Check, Download, Sparkles, Terminal,
-  BarChart2, CheckCircle, AlertCircle, Code2, X, Maximize2, Minimize2, Sliders
+  BarChart2, CheckCircle, AlertCircle, Code2, X, Maximize2, Minimize2, Sliders, Wand2
 } from 'lucide-react';
 
 interface VariableInspection {
@@ -227,6 +227,44 @@ plt.show()
 for name, val in zip(links, throughput_mbps):
     print(f"{name:<8}: {val} Mbps")
 `
+  },
+  {
+    id: 'ml_sklearn_pandas',
+    title: '8. Scikit-Learn & Pandas Pipeline',
+    category: 'Machine Learning',
+    desc: 'DataFrame analytics, StandardScaler, and LogisticRegression classifier',
+    code: `# End-to-End Pandas + Scikit-Learn ML Pipeline
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
+
+df = pd.DataFrame({
+    "latency_ms": [12, 18, 22, 15, 190, 240, 310, 275, 14, 21, 290, 260],
+    "pkt_loss":   [0.1, 0.2, 0.3, 0.0, 4.5, 6.2, 8.1, 5.9, 0.2, 0.4, 7.4, 6.0],
+    "anomaly":    [0,   0,   0,   0,   1,   1,   1,   1,   0,   0,   1,   1]
+})
+
+print("=== Telemetry Summary ===")
+print(df.describe())
+
+X = df[["latency_ms", "pkt_loss"]].values
+y = df["anomaly"].values
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42)
+scaler = StandardScaler()
+X_train_s = scaler.fit_transform(X_train)
+X_test_s = scaler.transform(X_test)
+
+clf = LogisticRegression(max_iter=400)
+clf.fit(X_train_s, y_train)
+preds = clf.predict(X_test_s)
+
+acc = accuracy_score(y_test, preds)
+print(f"\\nTest Accuracy: {acc * 100:.1f}%")
+print("Predictions  :", preds.tolist())
+`
   }
 ];
 
@@ -260,6 +298,10 @@ export default function PythonSimulator({
   const [plotData, setPlotData] = useState<PlotData | null>(null);
 
   const [aiExplanation, setAiExplanation] = useState<string>('');
+  const [aiSuggestion, setAiSuggestion] = useState<{ updatedCode: string; explanation: string; highlights: string[] } | null>(null);
+  const [aiGoal, setAiGoal] = useState<string>('');
+  const [showAiBar, setShowAiBar] = useState<boolean>(false);
+  const [aiHybridNote, setAiHybridNote] = useState<string>('');
   const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'console' | 'visualization' | 'variables'>('console');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -292,15 +334,18 @@ export default function PythonSimulator({
       setPlotData(null);
       setVariables([]);
       setAiExplanation('');
+      setAiSuggestion(null);
+      setAiHybridNote('');
       setExecutionTimeMs(null);
     }
   };
 
-  const handleRunPython = async () => {
-    if (!code.trim() || isRunning) return;
+  const runPythonSource = async (sourceCode: string) => {
+    if (!sourceCode.trim() || isRunning) return;
     setIsRunning(true);
     setTerminalOutput('');
     setStderrOutput('');
+    setAiHybridNote('');
     setExitCode(null);
     const startTime = performance.now();
 
@@ -308,26 +353,29 @@ export default function PythonSimulator({
       const res = await fetch('/api/python/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, stdin: stdinInput, args: cliArgs })
+        body: JSON.stringify({ code: sourceCode, stdin: stdinInput, args: cliArgs })
       });
       const data = await res.json();
       const elapsed = data.executionTimeMs ?? Math.round(performance.now() - startTime);
       setExecutionTimeMs(elapsed);
 
       if (data.unavailable) {
-        // Fallback to AI playground evaluator when container python3 binary is absent
         const aiRes = await fetch('/api/ai/playground/run', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code, language: 'python', category: 'Python', moduleName: 'Python Sandbox' })
+          body: JSON.stringify({ code: sourceCode, language: 'python', category: 'Python', moduleName: 'Python Sandbox' })
         });
         const aiData = await aiRes.json();
         setTerminalOutput(aiData.terminalOutput || 'Execution finished.');
+        setAiHybridNote('Executed via JoshNet AI Sandbox Evaluator.');
         setExitCode(0);
         setActiveTab('console');
         return;
       }
 
+      if (data.aiNote) {
+        setAiHybridNote(data.aiNote);
+      }
       setPythonVersion(data.pythonVersion || '3.11');
       setExitCode(typeof data.exitCode === 'number' ? data.exitCode : (data.success ? 0 : 1));
       setTerminalOutput(data.stdout || (!data.stderr ? '(Process finished with exit code 0 and produced no output)' : ''));
@@ -351,6 +399,8 @@ export default function PythonSimulator({
     }
   };
 
+  const handleRunPython = () => runPythonSource(code);
+
   const handleExplainWithAI = async () => {
     if (!code.trim() || isAiLoading) return;
     setIsAiLoading(true);
@@ -369,8 +419,45 @@ export default function PythonSimulator({
       });
       const data = await res.json();
       setAiExplanation(data.aiExplanation || 'Analysis complete.');
+      setActiveTab('console');
     } catch (err: any) {
       setAiExplanation(`AI explanation unavailable right now: ${err.message}`);
+    } finally {
+      setIsAiLoading(false);
+    }
+  };
+
+  const handleAiCodeAssist = async (mode: 'improve' | 'fix' | 'transform', customGoal?: string) => {
+    if ((!code.trim() && !(customGoal || aiGoal).trim()) || isAiLoading) return;
+    setIsAiLoading(true);
+    setAiSuggestion(null);
+    try {
+      const res = await fetch('/api/ai/code-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          language: 'Python 3 / Machine Learning',
+          mode,
+          errorOutput: mode === 'fix' ? stderrOutput : '',
+          goal: customGoal !== undefined ? customGoal : aiGoal,
+          userId: 'usr_student'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAiExplanation(data.error || 'JoshNet AI could not process the code right now.');
+        setActiveTab('console');
+        return;
+      }
+      setAiSuggestion({
+        updatedCode: data.updatedCode,
+        explanation: data.explanation,
+        highlights: data.highlights || []
+      });
+      setActiveTab('console');
+    } catch (err: any) {
+      setAiExplanation(`JoshNet AI unavailable right now: ${err.message}`);
     } finally {
       setIsAiLoading(false);
     }
@@ -435,7 +522,7 @@ export default function PythonSimulator({
             <div className={`flex items-center gap-2 text-xs tabular-nums ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               <span>CPython {pythonVersion}</span>
               <span aria-hidden="true">·</span>
-              <span>numpy, statistics, sqlite3, matplotlib</span>
+              <span>numpy, pandas, sklearn, matplotlib</span>
             </div>
           </div>
         </div>
@@ -597,9 +684,37 @@ export default function PythonSimulator({
             />
           </div>
 
+          {/* Optional JoshNet AI Transform / Enhancement Bar */}
+          {showAiBar && (
+            <div className="px-4 py-2.5 bg-[#0E141D] border-t border-slate-800 flex flex-wrap items-center gap-2 text-xs">
+              <input
+                type="text"
+                aria-label="Describe how JoshNet AI should build or improve this Python code"
+                value={aiGoal}
+                onChange={e => setAiGoal(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAiCodeAssist(aiGoal.trim() ? 'transform' : 'improve');
+                  }
+                }}
+                placeholder="Ask JoshNet AI (e.g. 'Add k-fold cross validation and plot accuracy')..."
+                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-cyan-500"
+              />
+              <button
+                type="button"
+                onClick={() => handleAiCodeAssist(aiGoal.trim() ? 'transform' : 'improve')}
+                disabled={isAiLoading}
+                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                {isAiLoading ? 'Enhancing...' : 'Generate / Upgrade'}
+              </button>
+            </div>
+          )}
+
           {/* Editor Action Bar */}
           <div className="px-4 py-2.5 bg-[#0E141D] border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => handleSelectTemplate(selectedTemplate)}
@@ -616,6 +731,28 @@ export default function PythonSimulator({
               >
                 <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
                 <span>{isAiLoading ? 'Analyzing...' : 'Explain Code'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleAiCodeAssist('improve')}
+                disabled={isAiLoading}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                <Wand2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Improve with AI</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowAiBar(!showAiBar)}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                  showAiBar
+                    ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
+                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+                }`}
+              >
+                Custom AI Goal
               </button>
             </div>
 
@@ -695,21 +832,80 @@ export default function PythonSimulator({
               <div className="text-[11px] text-slate-500 pb-1.5 border-b border-slate-800/70">
                 $ python3 main.py {cliArgs}
               </div>
+              {aiHybridNote && (
+                <div className="px-3 py-2 rounded-lg bg-indigo-950/40 border border-indigo-500/30 text-indigo-200 font-sans text-[11px] flex items-center gap-2">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <span>{aiHybridNote}</span>
+                </div>
+              )}
               {terminalOutput && (
                 <pre className="whitespace-pre-wrap leading-relaxed text-emerald-300">{terminalOutput}</pre>
               )}
               {stderrOutput && (
-                <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/30 text-red-300 space-y-1">
-                  <div className="flex items-center gap-1.5 font-sans font-semibold text-xs text-red-400">
-                    <AlertCircle className="w-3.5 h-3.5" /> Runtime Error / Traceback
+                <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/30 text-red-300 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 font-sans font-semibold text-xs text-red-400">
+                      <AlertCircle className="w-3.5 h-3.5" /> Runtime Error / Traceback
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleAiCodeAssist('fix')}
+                      disabled={isAiLoading}
+                      className="px-2.5 py-1 rounded-md bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 font-sans text-[11px] font-semibold cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
+                    >
+                      <Wand2 className="w-3 h-3" />
+                      <span>{isAiLoading ? 'Fixing...' : 'Fix with JoshNet AI'}</span>
+                    </button>
                   </div>
                   <pre className="whitespace-pre-wrap leading-relaxed text-[11px]">{stderrOutput}</pre>
                 </div>
               )}
-              {!terminalOutput && !stderrOutput && (
+              {!terminalOutput && !stderrOutput && !aiSuggestion && (
                 <div className="py-12 text-center text-slate-500 space-y-1 font-sans">
                   <Terminal className="w-6 h-6 mx-auto text-slate-600 mb-2" />
                   <p className="text-xs">Click Run Python or press Ctrl+Enter to execute.</p>
+                </div>
+              )}
+              {aiSuggestion && (
+                <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-slate-100 font-sans text-xs space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-emerald-300 flex items-center gap-1.5">
+                      <Wand2 className="w-3.5 h-3.5" /> JoshNet AI Code Upgrade Ready
+                    </span>
+                    <button type="button" onClick={() => setAiSuggestion(null)} className="text-slate-400 hover:text-white cursor-pointer">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-200">{aiSuggestion.explanation}</p>
+                  {aiSuggestion.highlights.length > 0 && (
+                    <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-300">
+                      {aiSuggestion.highlights.map((h, i) => <li key={i}>{h}</li>)}
+                    </ul>
+                  )}
+                  <div className="flex items-center gap-2 pt-1 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCode(aiSuggestion.updatedCode);
+                        setAiSuggestion(null);
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Apply to Editor
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = aiSuggestion.updatedCode;
+                        setCode(next);
+                        setAiSuggestion(null);
+                        runPythonSource(next);
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Apply &amp; Run
+                    </button>
+                  </div>
                 </div>
               )}
               {aiExplanation && (
