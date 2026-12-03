@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Play, RotateCcw, Copy, Check, Download, Sparkles, Terminal,
-  AlertCircle, Code2, X, Maximize2, Minimize2, Binary, Sliders, Wand2
+  AlertCircle, Code2, X, Maximize2, Minimize2, Binary, Sliders, Wand2, BookOpen
 } from 'lucide-react';
-import { CategoryName } from '../types.js';
+import { CategoryName, Document } from '../types.js';
+import SimulatorCourseNotes from './SimulatorCourseNotes.js';
 
 export interface CProjectTemplate {
   id: string;
@@ -441,11 +442,14 @@ interface CProgrammingIDEProps {
   darkMode?: boolean;
   onNavigateToTab?: (tab: string, category?: CategoryName, docId?: string, query?: string) => void;
   user?: any;
+  documents?: Document[];
 }
 
 export default function CProgrammingIDE({
   darkMode = false,
-  user
+  onNavigateToTab,
+  user,
+  documents = []
 }: CProgrammingIDEProps) {
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('c_fundamentals');
   const [code, setCode] = useState<string>(() => C_PROJECT_TEMPLATES[0].code);
@@ -464,7 +468,7 @@ export default function CProgrammingIDE({
   const [assemblyOutput, setAssemblyOutput] = useState<string>('');
   const [executionTime, setExecutionTime] = useState<number | null>(null);
   const [exitCode, setExitCode] = useState<number | null>(null);
-  const [viewMode, setViewMode] = useState<'console' | 'assembly'>('console');
+  const [viewMode, setViewMode] = useState<'console' | 'assembly' | 'notes'>('console');
   const [cursorPos, setCursorPos] = useState<{ ln: number; col: number }>({ ln: 1, col: 1 });
 
   const [aiAnalysis, setAiAnalysis] = useState<string>('');
@@ -478,6 +482,7 @@ export default function CProgrammingIDE({
 
   const consoleBottomRef = useRef<HTMLDivElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
+  const outputPanelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     consoleBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -813,6 +818,22 @@ export default function CProgrammingIDE({
           >
             <Binary className="w-3.5 h-3.5" />
             <span>{isCompilingAssembly ? 'Assembling...' : 'Assembly'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('notes');
+              setTimeout(() => outputPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${
+              viewMode === 'notes'
+                ? 'bg-slate-800 text-emerald-300 border-emerald-500/40'
+                : darkMode ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Course Notes</span>
           </button>
 
           <button
@@ -1177,12 +1198,12 @@ export default function CProgrammingIDE({
             </div>
           )}
 
-          {/* Output Terminal */}
-          <div className={`rounded-xl border overflow-hidden bg-[#080C12] text-slate-100 ${
+          {/* Output Terminal & Course Notes */}
+          <div ref={outputPanelRef} className={`rounded-xl border overflow-hidden bg-[#080C12] text-slate-100 ${
             darkMode ? 'border-slate-800' : 'border-slate-300 shadow-sm'
           }`}>
             <div className="px-4 py-2 bg-[#0E141D] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div role="tablist" aria-label="C compiler output tabs" className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+              <div role="tablist" aria-label="C compiler output tabs" className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 overflow-x-auto scrollbar-thin">
                 <button
                   type="button"
                   role="tab"
@@ -1210,6 +1231,19 @@ export default function CProgrammingIDE({
                 >
                   <Binary className="w-3.5 h-3.5" />
                   <span>x86_64 Assembly</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'notes'}
+                  onClick={() => setViewMode('notes')}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    viewMode === 'notes' ? 'bg-slate-800 text-cyan-300 font-semibold' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Course Notes</span>
                 </button>
               </div>
 
@@ -1279,6 +1313,33 @@ export default function CProgrammingIDE({
                   <span>{language === 'cpp' ? 'G++ 12.2' : 'GCC 12.2'}</span>
                 </div>
                 <pre className="whitespace-pre-wrap">{assemblyOutput || 'Generating disassembly...'}</pre>
+              </div>
+            )}
+
+            {viewMode === 'notes' && (
+              <div className="h-[460px] flex flex-col overflow-hidden bg-[#080C12]">
+                <SimulatorCourseNotes
+                  simulatorType="c_cpp"
+                  documents={documents}
+                  darkMode={darkMode}
+                  surfaceTheme="dark"
+                  onApplySnippet={(snippetCode, lang) => {
+                    if (lang === 'c' || lang === 'cpp') {
+                      handleLanguageSwitch(lang);
+                    }
+                    setCode(snippetCode);
+                    setConsoleOutput('');
+                    setCompilerWarnings('');
+                    setAssemblyOutput('');
+                    setExecutionTime(null);
+                    setExitCode(null);
+                    setAiAnalysis('');
+                    setAiSuggestion(null);
+                    setHasRuntimeError(false);
+                    setViewMode('console');
+                  }}
+                  onOpenLibrary={onNavigateToTab ? (cat, docId) => onNavigateToTab('documents', cat, docId) : undefined}
+                />
               </div>
             )}
           </div>

@@ -907,7 +907,8 @@ export default function App() {
             <CProgrammingIDE 
               darkMode={darkMode} 
               onNavigateToTab={handleNavigateToSection} 
-              user={user} 
+              user={user}
+              documents={documents}
             />
           )}
 
@@ -932,7 +933,11 @@ export default function App() {
                   Open Linux Curriculum
                 </button>
               </div>
-              <LinuxSimulator darkMode={darkMode} />
+              <LinuxSimulator
+                darkMode={darkMode}
+                documents={documents}
+                onOpenLibrary={(cat, docId) => handleNavigateToSection('documents', cat || 'Linux', docId)}
+              />
             </div>
           )}
 
@@ -957,7 +962,12 @@ export default function App() {
                   Open ML Curriculum
                 </button>
               </div>
-              <PythonSimulator darkMode={darkMode} initialTemplateId="ml_regression" />
+              <PythonSimulator
+                darkMode={darkMode}
+                initialTemplateId="ml_regression"
+                documents={documents}
+                onOpenLibrary={(cat, docId) => handleNavigateToSection('documents', cat || 'Machine Learning', docId)}
+              />
             </div>
           )}
 

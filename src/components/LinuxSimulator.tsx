@@ -4,6 +4,8 @@ import {
   CheckCircle, Maximize2, Minimize2,
   Cpu, HardDrive, Activity, Edit3, X, Plus, Trash2, ArrowUp
 } from 'lucide-react';
+import { CategoryName, Document } from '../types.js';
+import SimulatorCourseNotes from './SimulatorCourseNotes.js';
 
 interface FileNode {
   name: string;
@@ -598,10 +600,14 @@ function applyChmodMode(currentPerm: string, mode: string): string {
 export default function LinuxSimulator({
   darkMode = true,
   embedded = false,
+  documents = [],
+  onOpenLibrary,
   onClose
 }: {
   darkMode?: boolean;
   embedded?: boolean;
+  documents?: Document[];
+  onOpenLibrary?: (category?: CategoryName, docId?: string) => void;
   onClose?: () => void;
 }) {
   const [fs, setFs] = useState<FileNode>(createDefaultFilesystem);
@@ -646,7 +652,7 @@ export default function LinuxSimulator({
   });
 
   // UI & Explorer state
-  const [viewTab, setViewTab] = useState<'terminal' | 'files' | 'processes' | 'scenarios'>('terminal');
+  const [viewTab, setViewTab] = useState<'terminal' | 'files' | 'processes' | 'scenarios' | 'notes'>('terminal');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [editingFile, setEditingFile] = useState<{ path: string; name: string; content: string } | null>(null);
   const [newItemName, setNewItemName] = useState('');
@@ -1913,7 +1919,8 @@ All ${state.packages.length} packages are up to date.`
               { id: 'terminal', label: 'Terminal' },
               { id: 'files', label: 'Filesystem' },
               { id: 'processes', label: `Processes (${processes.length})` },
-              { id: 'scenarios', label: 'Guided Labs' }
+              { id: 'scenarios', label: 'Guided Labs' },
+              { id: 'notes', label: 'Course Notes' }
             ] as const).map(tab => (
               <button
                 key={tab.id}
@@ -2339,6 +2346,20 @@ All ${state.packages.length} packages are up to date.`
               })}
             </div>
           </div>
+        )}
+
+        {viewTab === 'notes' && (
+          <SimulatorCourseNotes
+            simulatorType="linux"
+            documents={documents}
+            darkMode={darkMode}
+            surfaceTheme="dark"
+            onApplySnippet={cmd => {
+              setViewTab('terminal');
+              executeCommandLine(cmd);
+            }}
+            onOpenLibrary={onOpenLibrary}
+          />
         )}
       </div>
 

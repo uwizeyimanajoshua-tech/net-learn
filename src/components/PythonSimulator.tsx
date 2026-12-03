@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Play, RotateCcw, Copy, Check, Download, Sparkles, Terminal,
-  BarChart2, CheckCircle, AlertCircle, Code2, X, Maximize2, Minimize2, Sliders, Wand2
+  BarChart2, CheckCircle, AlertCircle, Code2, X, Maximize2, Minimize2, Sliders, Wand2, BookOpen
 } from 'lucide-react';
+import { CategoryName, Document } from '../types.js';
+import SimulatorCourseNotes from './SimulatorCourseNotes.js';
 
 interface VariableInspection {
   name: string;
@@ -272,11 +274,15 @@ export default function PythonSimulator({
   darkMode = true,
   initialTemplateId,
   embedded = false,
+  documents = [],
+  onOpenLibrary,
   onClose
 }: {
   darkMode?: boolean;
   initialTemplateId?: string;
   embedded?: boolean;
+  documents?: Document[];
+  onOpenLibrary?: (category?: CategoryName, docId?: string) => void;
   onClose?: () => void;
 }) {
   const [selectedTemplate, setSelectedTemplate] = useState<string>(initialTemplateId || 'ml_regression');
@@ -303,7 +309,7 @@ export default function PythonSimulator({
   const [showAiBar, setShowAiBar] = useState<boolean>(false);
   const [aiHybridNote, setAiHybridNote] = useState<string>('');
   const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'console' | 'visualization' | 'variables'>('console');
+  const [activeTab, setActiveTab] = useState<'console' | 'visualization' | 'variables' | 'notes'>('console');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [cursorPos, setCursorPos] = useState<{ ln: number; col: number }>({ ln: 1, col: 1 });
@@ -544,6 +550,19 @@ export default function PythonSimulator({
 
           <button
             type="button"
+            onClick={() => setActiveTab(activeTab === 'notes' ? 'console' : 'notes')}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+              activeTab === 'notes'
+                ? (darkMode ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300' : 'bg-blue-50 border-blue-300 text-blue-800')
+                : (darkMode ? 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100')
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Course Notes</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowInputDrawer(!showInputDrawer)}
             className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
               showInputDrawer
@@ -777,10 +796,10 @@ export default function PythonSimulator({
           </div>
         </div>
 
-        {/* Right: Console, Plots & Live Memory Variables (5 cols) */}
+        {/* Right: Console, Plots, Variables & Course Notes (5 cols) */}
         <div className="lg:col-span-5 flex flex-col bg-[#080C12] text-slate-100 overflow-hidden">
-          <div className="px-4 py-2 bg-[#0E141D] border-b border-slate-800 flex items-center justify-between gap-2">
-            <div role="tablist" aria-label="Python output views" className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-xs">
+          <div className="px-3 py-2 bg-[#0E141D] border-b border-slate-800 flex items-center justify-between gap-2">
+            <div role="tablist" aria-label="Python output views" className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-xs overflow-x-auto scrollbar-thin">
               <button
                 type="button"
                 role="tab"
@@ -814,6 +833,18 @@ export default function PythonSimulator({
                 }`}
               >
                 Variables ({variables.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'notes'}
+                onClick={() => setActiveTab('notes')}
+                className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                  activeTab === 'notes' ? 'bg-slate-800 text-cyan-300 font-semibold' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Notes</span>
               </button>
             </div>
 
@@ -1142,6 +1173,30 @@ export default function PythonSimulator({
                 </div>
               )}
             </div>
+          )}
+
+          {activeTab === 'notes' && (
+            <SimulatorCourseNotes
+              simulatorType="python_ml"
+              documents={documents}
+              darkMode={darkMode}
+              surfaceTheme="dark"
+              compactLayout={true}
+              onApplySnippet={snippetCode => {
+                setCode(snippetCode);
+                setTerminalOutput('');
+                setStderrOutput('');
+                setExitCode(null);
+                setPlotData(null);
+                setVariables([]);
+                setAiExplanation('');
+                setAiSuggestion(null);
+                setAiHybridNote('');
+                setExecutionTimeMs(null);
+                setTimeout(() => editorRef.current?.focus(), 40);
+              }}
+              onOpenLibrary={onOpenLibrary}
+            />
           )}
         </div>
       </div>
