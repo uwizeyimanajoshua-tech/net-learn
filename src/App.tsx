@@ -475,7 +475,7 @@ export default function App() {
     <div className={`min-h-screen font-sans ${darkMode ? 'bg-[#0b1116] text-slate-200' : 'bg-gray-50 text-gray-900'} flex flex-col transition-colors duration-300`}>
       {showSplash && <SplashLoader onFinish={() => setShowSplash(false)} durationMs={4000} />}
 
-      {/* 1. STICKY TOP NAVIGATION BAR (W3Schools visual layout alignment) */}
+      {/* 1. STICKY TOP NAVIGATION BAR */}
       <header className={`sticky top-0 z-50 h-16 border-b flex items-center justify-between px-3 sm:px-6 backdrop-blur-xl transition-all ${
         darkMode ? 'bg-[#0f171e]/90 border-white/[0.04]' : 'bg-white/95 border-gray-200 shadow-sm'
       }`}>
@@ -519,7 +519,7 @@ export default function App() {
           </button>
         </div>
 
-        {/* 3. STICKY TOP NAVIGATION LIST (W3Schools center routing bar) */}
+        {/* 3. STICKY TOP NAVIGATION LIST */}
         <nav className="hidden lg:flex items-center gap-0.5 bg-[#121b22]/30 p-1 rounded-xl border border-white/[0.03]">
           {mainNavItems.map(item => {
             let isActive = activeTab === item.id;
@@ -605,7 +605,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* 2. SUB-HEADER HORIZONTAL NAV (W3Schools Subject List) */}
+      {/* 2. SUB-HEADER HORIZONTAL SUBJECT NAV */}
       <div className="bg-[#1D2A35] text-white overflow-x-auto whitespace-nowrap border-b border-white/[0.04] py-1.5 px-6 text-xs font-semibold flex items-center justify-start gap-4 scrollbar-thin no-scrollbar">
         {[
           { name: 'HTML', category: 'Programming', docId: 'prog_1' },

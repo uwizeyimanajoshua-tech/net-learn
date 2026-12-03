@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Document, CategoryName } from '../types.js';
 
-interface W3SchoolsNoteViewerProps {
+interface CurriculumNoteViewerProps {
   document: Document;
   darkMode: boolean;
   onNavigateHome: () => void;
@@ -25,9 +25,9 @@ interface W3SchoolsNoteViewerProps {
   onViewOriginalNotes?: () => void;
 }
 
-export type W3Theme = 'w3-light' | 'w3-dark' | 'w3-sepia';
+export type ReaderTheme = 'reader-light' | 'reader-dark' | 'reader-sepia';
 
-export default function W3SchoolsNoteViewer({
+export default function CurriculumNoteViewer({
   document: doc,
   darkMode,
   onNavigateHome,
@@ -41,9 +41,9 @@ export default function W3SchoolsNoteViewer({
   onLaunchLinuxSimulator,
   onLaunchPythonSimulator,
   onViewOriginalNotes
-}: W3SchoolsNoteViewerProps) {
+}: CurriculumNoteViewerProps) {
   // Theme & Appearance State
-  const [theme, setTheme] = useState<W3Theme>(darkMode ? 'w3-dark' : 'w3-light');
+  const [theme, setTheme] = useState<ReaderTheme>(darkMode ? 'reader-dark' : 'reader-light');
   const [fontSize, setFontSize] = useState<number>(15); // Default 15px reading font
   const [readingWidth, setReadingWidth] = useState<'comfortable' | 'wide'>('comfortable');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
@@ -53,7 +53,7 @@ export default function W3SchoolsNoteViewer({
 
   // Synchronize with external darkMode toggle if changed
   useEffect(() => {
-    setTheme(darkMode ? 'w3-dark' : 'w3-light');
+    setTheme(darkMode ? 'reader-dark' : 'reader-light');
   }, [darkMode]);
 
   // Document Sections & Active Section
@@ -69,7 +69,7 @@ export default function W3SchoolsNoteViewer({
     }];
   }, [doc]);
 
-  // Clean and enrich sections for optimal W3Schools structure
+  // Clean and enrich sections for optimal JoshNet structure
   const sections = useMemo(() => {
     return rawSections.map((sec, idx) => {
       let cleanTitle = sec.title;
@@ -138,7 +138,7 @@ export default function W3SchoolsNoteViewer({
     stopSpeech();
     if (viewMode === 'all') {
       setTimeout(() => {
-        const el = document.getElementById(`w3-section-${safeIdx}`);
+        const el = document.getElementById(`reader-section-${safeIdx}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } else {
@@ -275,7 +275,7 @@ export default function W3SchoolsNoteViewer({
       stopSpeech();
       if (viewMode === 'all') {
         setTimeout(() => {
-          document.getElementById(`w3-section-${matchedIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          document.getElementById(`reader-section-${matchedIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 80);
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -596,7 +596,7 @@ export default function W3SchoolsNoteViewer({
           }
         }
         if (!simulated) {
-          simulated = `>>> python3 script.py\n[Python 3.11.8 Runtime]:\nOutput:\nHello from W3Schools Python Example!\nExecution completed in 0.04s.`;
+          simulated = `>>> python3 script.py\n[Python 3.11.8 Runtime]:\nOutput:\nHello from JoshNet Python Lab!\nExecution completed in 0.04s.`;
         }
         setInlineRunners(prev => ({
           ...prev,
@@ -647,14 +647,14 @@ export default function W3SchoolsNoteViewer({
     setTimeout(() => {
       setInlineRunners(prev => ({
         ...prev,
-        [blockId]: { ...prev[blockId], running: false, output: `[W3Schools Sandbox]: Result rendered for ${lang.toUpperCase()}.\nSnippet ready for interactive modifications.` }
+        [blockId]: { ...prev[blockId], running: false, output: `[JoshNet Sandbox]: Result rendered for ${lang.toUpperCase()}.\nSnippet ready for interactive modifications.` }
       }));
     }, 250);
   };
 
-  // Dynamic Theme Class Variables (W3Schools authentic styling)
+  // Dynamic Theme Class Variables (JoshNet authentic styling)
   const themeClasses = useMemo(() => {
-    if (theme === 'w3-dark') {
+    if (theme === 'reader-dark') {
       return {
         bg: 'bg-[#15202b]',
         canvasBg: 'bg-[#0f1720]',
@@ -675,7 +675,7 @@ export default function W3SchoolsNoteViewer({
         activeSidebarItem: 'bg-[#04aa6d] text-white font-bold',
         sidebarHover: 'hover:bg-slate-800/80 text-slate-300'
       };
-    } else if (theme === 'w3-sepia') {
+    } else if (theme === 'reader-sepia') {
       return {
         bg: 'bg-[#f4eccf]',
         canvasBg: 'bg-[#fbf0db]',
@@ -697,7 +697,7 @@ export default function W3SchoolsNoteViewer({
         sidebarHover: 'hover:bg-[#dfd3ae] text-[#433422]'
       };
     } else {
-      // Default W3Schools Light
+      // Default JoshNet Light
       return {
         bg: 'bg-[#f1f1f1]',
         canvasBg: 'bg-white',
@@ -734,15 +734,15 @@ export default function W3SchoolsNoteViewer({
   };
 
   /**
-   * High-Fidelity W3Schools Markdown & Content Parser
+   * High-Fidelity JoshNet Markdown & Content Parser
    * Renders:
-   * 1. H1, H2 (with W3Schools green underline bar), H3, H4
-   * 2. Iconic W3Schools "Example" boxes with live "Try it Yourself »"
-   * 3. W3Schools Callout Note / Tip / Warning banners
+   * 1. H1, H2 (with JoshNet green underline bar), H3, H4
+   * 2. Iconic JoshNet "Example" boxes with live "Try it Yourself »"
+   * 3. JoshNet Callout Note / Tip / Warning banners
    * 4. Zebra-striped reference tables
    * 5. Clean lists & bold definitions
    */
-  const renderW3SchoolsContent = (rawText: string, sectionKey?: string) => {
+  const renderFormattedContent = (rawText: string, sectionKey?: string) => {
     if (!rawText) return null;
 
     // Normalize Windows line endings and double line spacing
@@ -757,7 +757,7 @@ export default function W3SchoolsNoteViewer({
           const isCodeBlock = partIdx % 2 === 1;
 
           if (isCodeBlock) {
-            // CODE BLOCK: Render W3Schools signature "Example" Box with "Try It Yourself »"
+            // CODE BLOCK: Render JoshNet signature "Example" Box with "Try It Yourself »"
             const lines = segment.split('\n');
             let detectedLang = 'code';
             let codeContent = segment;
@@ -777,9 +777,9 @@ export default function W3SchoolsNoteViewer({
             return (
               <div 
                 key={partIdx} 
-                className={`rounded-2xl border shadow-sm my-6 overflow-hidden ${themeClasses.border} ${theme === 'w3-light' ? 'bg-[#f5f6f7]' : themeClasses.cardBg}`}
+                className={`rounded-2xl border shadow-sm my-6 overflow-hidden ${themeClasses.border} ${theme === 'reader-light' ? 'bg-[#f5f6f7]' : themeClasses.cardBg}`}
               >
-                {/* W3Schools Example Header */}
+                {/* JoshNet Example Header */}
                 <div className={`px-5 py-3 border-b flex items-center justify-between gap-3 ${themeClasses.exampleHeader} ${themeClasses.border}`}>
                   <div className="flex items-center gap-2">
                     <span className="font-display font-extrabold text-xs uppercase tracking-wider text-[#04aa6d]">
@@ -810,7 +810,7 @@ export default function W3SchoolsNoteViewer({
                       )}
                     </button>
 
-                    {/* Green W3Schools Signature Try it Yourself Button */}
+                    {/* Green JoshNet Signature Try it Yourself Button */}
                     <button
                       onClick={() => handleToggleTryIt(blockId, trimmedCode, detectedLang)}
                       className="px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider bg-[#04aa6d] hover:bg-[#059862] text-white shadow-sm transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
@@ -849,14 +849,14 @@ export default function W3SchoolsNoteViewer({
                 <div className="relative">
                   <pre 
                     className={`p-5 overflow-x-auto font-mono leading-relaxed text-left text-xs ${
-                      theme === 'w3-light' ? 'bg-[#fdfdfd] text-[#1f2937]' : 'bg-[#0b1016] text-emerald-400'
+                      theme === 'reader-light' ? 'bg-[#fdfdfd] text-[#1f2937]' : 'bg-[#0b1016] text-emerald-400'
                     }`}
                   >
                     <code>{trimmedCode}</code>
                   </pre>
                 </div>
 
-                {/* IN-LINE INTERACTIVE W3SCHOOLS "TRY IT YOURSELF" RUNNER */}
+                {/* IN-LINE INTERACTIVE CURRICULUM READER "TRY IT YOURSELF" RUNNER */}
                 {runnerState?.open && (
                   <div className="border-t border-gray-400/20 p-4 bg-slate-950 text-white animate-fade-in space-y-3">
                     <div className="flex items-center justify-between text-xs font-bold text-gray-300">
@@ -931,7 +931,7 @@ export default function W3SchoolsNoteViewer({
   };
 
   /**
-   * Helper that parses paragraphs, W3Schools Callouts (Note/Tip/Warning), Headings, Lists, and Tables
+   * Helper that parses paragraphs, JoshNet Callouts (Note/Tip/Warning), Headings, Lists, and Tables
    */
   const renderProseBlocks = (text: string) => {
     // Break into logical paragraphs
@@ -974,10 +974,10 @@ export default function W3SchoolsNoteViewer({
         return (
           <div 
             key={pIdx} 
-            className={`my-8 rounded-3xl border shadow-lg overflow-hidden ${themeClasses.border} ${theme === 'w3-light' ? 'bg-white' : themeClasses.cardBg}`}
+            className={`my-8 rounded-3xl border shadow-lg overflow-hidden ${themeClasses.border} ${theme === 'reader-light' ? 'bg-white' : themeClasses.cardBg}`}
           >
             {/* Header */}
-            <div className={`p-6 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${themeClasses.border} ${theme === 'w3-light' ? 'bg-[#f7fdf9]' : 'bg-[#0e1721]'}`}>
+            <div className={`p-6 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${themeClasses.border} ${theme === 'reader-light' ? 'bg-[#f7fdf9]' : 'bg-[#0e1721]'}`}>
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="px-2.5 py-0.5 rounded text-[10px] font-mono font-extrabold uppercase tracking-wider bg-[#04aa6d] text-white">
@@ -1059,7 +1059,7 @@ export default function W3SchoolsNoteViewer({
                           )}
                         </div>
 
-                        {/* Title with W3Schools Green Hover */}
+                        {/* Title with JoshNet Green Hover */}
                         <span className={`text-xs sm:text-sm truncate group-hover:text-[#04aa6d] transition-colors ${
                           isLearningOutcome ? 'font-extrabold text-[#04aa6d]' : isAssessment ? 'font-bold text-amber-600 dark:text-amber-400' : 'font-medium'
                         }`}>
@@ -1085,20 +1085,20 @@ export default function W3SchoolsNoteViewer({
             </div>
 
             {/* Bottom Footer */}
-            <div className={`p-4 border-t flex items-center justify-between text-xs text-gray-500 ${themeClasses.border} ${theme === 'w3-light' ? 'bg-[#f7fdf9]' : 'bg-[#0e1721]'}`}>
+            <div className={`p-4 border-t flex items-center justify-between text-xs text-gray-500 ${themeClasses.border} ${theme === 'reader-light' ? 'bg-[#f7fdf9]' : 'bg-[#0e1721]'}`}>
               <span className="flex items-center gap-1.5 font-medium">
                 <Check className="w-4 h-4 text-[#04aa6d]" />
                 All topics are direct clickable links
               </span>
               <span className="text-[11px] font-mono text-[#04aa6d] font-bold">
-                W3Schools Interactive Syllabus
+                JoshNet Interactive Syllabus
               </span>
             </div>
           </div>
         );
       }
 
-      // 1. Check for W3Schools Callout Box: Note, Tip, Warning, Remember
+      // 1. Check for JoshNet Callout Box: Note, Tip, Warning, Remember
       const lower = trimmed.toLowerCase();
       if (lower.startsWith('note:') || lower.startsWith('> note:') || lower.startsWith('important:')) {
         const cleanContent = trimmed.replace(/^>?\s*(note:|important:)\s*/i, '');
@@ -1307,7 +1307,7 @@ export default function W3SchoolsNoteViewer({
                     className={`my-6 rounded-2xl overflow-hidden border shadow-lg transition-all ${
                       themeClasses.border
                     } ${
-                      theme === 'w3-light' ? 'bg-[#f8fafc] border-gray-200' : 'bg-slate-900/60 border-slate-800'
+                      theme === 'reader-light' ? 'bg-[#f8fafc] border-gray-200' : 'bg-slate-900/60 border-slate-800'
                     }`}
                   >
                     <div className="relative group p-3 sm:p-6 flex flex-col items-center justify-center bg-black/5 dark:bg-black/50 overflow-hidden">
@@ -1350,7 +1350,7 @@ export default function W3SchoolsNoteViewer({
                       <figcaption className={`px-4 py-2.5 text-center text-xs font-medium border-t flex items-center justify-center gap-2 ${
                         themeClasses.border
                       } ${
-                        theme === 'w3-light' ? 'bg-white text-gray-700' : 'bg-slate-950 text-gray-300'
+                        theme === 'reader-light' ? 'bg-white text-gray-700' : 'bg-slate-950 text-gray-300'
                       }`}>
                         <span className="font-extrabold text-[#04aa6d] uppercase tracking-wider text-[11px]">Figure:</span>
                         <span>{renderInlineFormatted(imgAlt)}</span>
@@ -1435,7 +1435,7 @@ export default function W3SchoolsNoteViewer({
 
   return (
     <div className={`w-full min-h-screen text-left transition-colors duration-200 ${themeClasses.bg} ${themeClasses.text}`}>
-      {/* 1. TOP W3SCHOOLS TUTORIAL BREADCRUMB & UTILITY HEADER */}
+      {/* 1. TOP CURRICULUM READER TUTORIAL BREADCRUMB & UTILITY HEADER */}
       <header className={`sticky top-0 z-30 border-b shadow-sm px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 ${themeClasses.headerBg} ${themeClasses.border}`}>
         {/* Left: Breadcrumbs & Sidebar Toggle */}
         <div className="flex items-center gap-3">
@@ -1443,7 +1443,7 @@ export default function W3SchoolsNoteViewer({
             onClick={() => setSidebarOpen(prev => !prev)}
             className={`p-2 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${themeClasses.border} hover:bg-[#04aa6d]/10 hover:text-[#04aa6d]`}
             title={sidebarOpen ? "Hide Course Index" : "Show Course Index"}
-            id="btn-w3-toggle-sidebar"
+            id="btn-reader-toggle-sidebar"
           >
             <Layers className="w-4 h-4 text-[#04aa6d]" />
             <span className="hidden sm:inline">{sidebarOpen ? 'Menu' : 'Show Menu'}</span>
@@ -1506,7 +1506,7 @@ export default function W3SchoolsNoteViewer({
                 : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500 hover:text-white'
             }`}
             title="Browse all photos, illustrations and diagrams in this syllabus document"
-            id="btn-w3-photos-figures"
+            id="btn-reader-photos-figures"
           >
             <Camera className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Photos & Figures</span>
@@ -1523,7 +1523,7 @@ export default function W3SchoolsNoteViewer({
               onClick={onEditDoc}
               className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
               title="Edit Note Details and insert photos (Admin)"
-              id="btn-w3-edit-note"
+              id="btn-reader-edit-note"
             >
               <Edit className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Edit</span>
@@ -1535,7 +1535,7 @@ export default function W3SchoolsNoteViewer({
               onClick={onViewOriginalNotes}
               className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#04aa6d]/15 text-[#04aa6d] border border-[#04aa6d]/35 hover:bg-[#04aa6d] hover:text-white transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
               title="View 100% of all uploaded notes as-is (cover page, intro, full text & PDF)"
-              id="btn-w3-view-original-notes"
+              id="btn-reader-view-original-notes"
             >
               <FileText className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">All Notes As Uploaded</span>
@@ -1548,7 +1548,7 @@ export default function W3SchoolsNoteViewer({
               onClick={onDeleteDoc}
               className="px-3 py-1.5 rounded-xl text-xs font-bold bg-red-500/10 text-red-500 dark:text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
               title="Delete this note (Admin)"
-              id="btn-w3-delete-note"
+              id="btn-reader-delete-note"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Delete</span>
@@ -1582,25 +1582,25 @@ export default function W3SchoolsNoteViewer({
           {/* Theme Switcher (Light / Sepia / Dark) */}
           <div className="flex items-center gap-1 bg-black/5 dark:bg-white/5 rounded-xl p-1 border border-gray-400/20">
             <button
-              onClick={() => setTheme('w3-light')}
+              onClick={() => setTheme('reader-light')}
               className={`w-5 h-5 rounded-full border shadow-xs transition-all cursor-pointer ${
-                theme === 'w3-light' ? 'ring-2 ring-[#04aa6d] border-[#04aa6d] scale-110' : 'border-gray-300'
+                theme === 'reader-light' ? 'ring-2 ring-[#04aa6d] border-[#04aa6d] scale-110' : 'border-gray-300'
               } bg-white`}
-              title="W3Schools Clean Light Theme"
+              title="Clean Light Theme"
             />
             <button
-              onClick={() => setTheme('w3-sepia')}
+              onClick={() => setTheme('reader-sepia')}
               className={`w-5 h-5 rounded-full border shadow-xs transition-all cursor-pointer ${
-                theme === 'w3-sepia' ? 'ring-2 ring-[#04aa6d] border-[#04aa6d] scale-110' : 'border-amber-900/40'
+                theme === 'reader-sepia' ? 'ring-2 ring-[#04aa6d] border-[#04aa6d] scale-110' : 'border-amber-900/40'
               } bg-[#fbf0db]`}
-              title="W3Schools Cozy Sepia Theme"
+              title="Cozy Sepia Theme"
             />
             <button
-              onClick={() => setTheme('w3-dark')}
+              onClick={() => setTheme('reader-dark')}
               className={`w-5 h-5 rounded-full border shadow-xs transition-all cursor-pointer ${
-                theme === 'w3-dark' ? 'ring-2 ring-[#04aa6d] border-[#04aa6d] scale-110' : 'border-slate-700'
+                theme === 'reader-dark' ? 'ring-2 ring-[#04aa6d] border-[#04aa6d] scale-110' : 'border-slate-700'
               } bg-[#15202b]`}
-              title="W3Schools Charcoal Dark Theme"
+              title="Charcoal Dark Theme"
             />
           </div>
 
@@ -1638,7 +1638,7 @@ export default function W3SchoolsNoteViewer({
         </div>
       </header>
 
-      {/* 2. MAIN W3SCHOOLS LAYOUT: SIDEBAR + MAIN CONTENT CANVAS */}
+      {/* 2. MAIN CURRICULUM READER LAYOUT: SIDEBAR + MAIN CONTENT CANVAS */}
       <div className="flex flex-col md:flex-row min-h-[calc(100vh-60px)]">
         {/* LEFT SIDEBAR: Topic & Chapter Navigation Menu */}
         {sidebarOpen && (
@@ -1664,7 +1664,7 @@ export default function W3SchoolsNoteViewer({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:border-[#04aa6d] transition-all ${
-                    theme === 'w3-light' ? 'bg-gray-100 border-gray-200' : 'bg-slate-900 border-slate-700 text-white'
+                    theme === 'reader-light' ? 'bg-gray-100 border-gray-200' : 'bg-slate-900 border-slate-700 text-white'
                   }`}
                 />
               </div>
@@ -1723,7 +1723,7 @@ export default function W3SchoolsNoteViewer({
         {/* RIGHT MAIN READING CANVAS */}
         <main className={`flex-1 flex flex-col justify-between ${themeClasses.canvasBg}`}>
           <div className="p-6 sm:p-10 lg:p-12 w-full max-w-5xl mx-auto flex-1">
-            {/* W3SCHOOLS TOP NAVIGATION BAR (< Previous / Next >) */}
+            {/* CURRICULUM READER TOP NAVIGATION BAR (< Previous / Next >) */}
             <div className="flex items-center justify-between border-b border-gray-400/15 pb-4 mb-6">
               <button
                 onClick={handlePrevSection}
@@ -1733,7 +1733,7 @@ export default function W3SchoolsNoteViewer({
                     ? 'opacity-25 cursor-not-allowed bg-gray-400/20 text-gray-500'
                     : 'bg-[#04aa6d] hover:bg-[#059862] text-white active:scale-95'
                 }`}
-                id="btn-w3-prev-top"
+                id="btn-reader-prev-top"
               >
                 &larr; Previous
               </button>
@@ -1770,7 +1770,7 @@ export default function W3SchoolsNoteViewer({
                     ? 'opacity-25 cursor-not-allowed bg-gray-400/20 text-gray-500'
                     : 'bg-[#04aa6d] hover:bg-[#059862] text-white active:scale-95'
                 }`}
-                id="btn-w3-next-top"
+                id="btn-reader-next-top"
               >
                 Next &raquo;
               </button>
@@ -1781,12 +1781,12 @@ export default function W3SchoolsNoteViewer({
               <div className={`mb-8 rounded-3xl border shadow-xl overflow-hidden transition-all ${
                 themeClasses.border
               } ${
-                theme === 'w3-light' ? 'bg-[#f8fafc] border-gray-300' : 'bg-slate-900 border-slate-800'
+                theme === 'reader-light' ? 'bg-[#f8fafc] border-gray-300' : 'bg-slate-900 border-slate-800'
               }`}>
                 <div className={`p-4 border-b flex items-center justify-between gap-3 text-xs ${
                   themeClasses.border
                 } ${
-                  theme === 'w3-light' ? 'bg-white' : 'bg-slate-950'
+                  theme === 'reader-light' ? 'bg-white' : 'bg-slate-950'
                 }`}>
                   <div className="flex items-center gap-2">
                     <Camera className="w-4 h-4 text-[#04aa6d]" />
@@ -1830,7 +1830,7 @@ export default function W3SchoolsNoteViewer({
                 <div className={`p-3 text-center text-xs text-gray-500 border-t ${
                   themeClasses.border
                 } ${
-                  theme === 'w3-light' ? 'bg-gray-50' : 'bg-slate-950'
+                  theme === 'reader-light' ? 'bg-gray-50' : 'bg-slate-950'
                 }`}>
                   <span className="font-semibold">Click photo to zoom, pan, rotate, or download at full native resolution</span>
                 </div>
@@ -1844,7 +1844,7 @@ export default function W3SchoolsNoteViewer({
                 return (
                   <section
                     key={sec.id || secIdx}
-                    id={`w3-section-${secIdx}`}
+                    id={`reader-section-${secIdx}`}
                     className="scroll-mt-24 pb-10 border-b border-gray-400/20 last:border-b-0 last:pb-0"
                   >
                     {/* CHAPTER TITLE & LEARNING OBJECTIVE */}
@@ -1887,7 +1887,7 @@ export default function W3SchoolsNoteViewer({
                             className={`rounded-2xl overflow-hidden border shadow-lg transition-all ${
                               themeClasses.border
                             } ${
-                              theme === 'w3-light' ? 'bg-[#f8fafc] border-gray-200' : 'bg-slate-900/60 border-slate-800'
+                              theme === 'reader-light' ? 'bg-[#f8fafc] border-gray-200' : 'bg-slate-900/60 border-slate-800'
                             }`}
                           >
                             <div className="relative group p-4 sm:p-6 flex flex-col items-center justify-center bg-black/5 dark:bg-black/50">
@@ -1920,7 +1920,7 @@ export default function W3SchoolsNoteViewer({
                               <figcaption className={`px-4 py-2.5 text-center text-xs font-medium border-t flex items-center justify-center gap-2 ${
                                 themeClasses.border
                               } ${
-                                theme === 'w3-light' ? 'bg-white text-gray-700' : 'bg-slate-950 text-gray-300'
+                                theme === 'reader-light' ? 'bg-white text-gray-700' : 'bg-slate-950 text-gray-300'
                               }`}>
                                 <span className="font-extrabold text-[#04aa6d] uppercase tracking-wider text-[11px]">Figure:</span>
                                 <span>{secImg.caption}</span>
@@ -1931,16 +1931,16 @@ export default function W3SchoolsNoteViewer({
                       </div>
                     )}
 
-                    {/* CHAPTER BODY: PARSED W3SCHOOLS RICH FORMATTING */}
+                    {/* CHAPTER BODY: PARSED CURRICULUM READER RICH FORMATTING */}
                     <div className={`space-y-6 ${readingWidth === 'comfortable' ? 'max-w-4xl' : 'max-w-full'}`}>
-                      {renderW3SchoolsContent(sec.content, sec.id || String(secIdx))}
+                      {renderFormattedContent(sec.content, sec.id || String(secIdx))}
                     </div>
                   </section>
                 );
               })}
             </div>
 
-            {/* W3SCHOOLS BOTTOM NAVIGATION (< Previous / Top / Next >) */}
+            {/* CURRICULUM READER BOTTOM NAVIGATION (< Previous / Top / Next >) */}
             <div className="flex items-center justify-between border-t border-gray-400/15 pt-6 mt-12">
               <button
                 onClick={handlePrevSection}
@@ -1950,7 +1950,7 @@ export default function W3SchoolsNoteViewer({
                     ? 'opacity-25 cursor-not-allowed bg-gray-400/20 text-gray-500'
                     : 'bg-[#04aa6d] hover:bg-[#059862] text-white active:scale-95'
                 }`}
-                id="btn-w3-prev-bottom"
+                id="btn-reader-prev-bottom"
               >
                 &larr; Previous
               </button>
@@ -1974,7 +1974,7 @@ export default function W3SchoolsNoteViewer({
                     ? 'opacity-25 cursor-not-allowed bg-gray-400/20 text-gray-500'
                     : 'bg-[#04aa6d] hover:bg-[#059862] text-white active:scale-95'
                 }`}
-                id="btn-w3-next-bottom"
+                id="btn-reader-next-bottom"
               >
                 Next &raquo;
               </button>
@@ -1988,11 +1988,11 @@ export default function W3SchoolsNoteViewer({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
           <div 
             className={`w-full max-w-3xl max-h-[85vh] rounded-3xl border shadow-2xl flex flex-col overflow-hidden ${
-              theme === 'w3-light' ? 'bg-white border-gray-300' : `${themeClasses.cardBg} ${themeClasses.border}`
+              theme === 'reader-light' ? 'bg-white border-gray-300' : `${themeClasses.cardBg} ${themeClasses.border}`
             }`}
           >
             {/* Drawer Header */}
-            <div className={`p-5 border-b flex items-center justify-between gap-3 ${themeClasses.border} ${theme === 'w3-light' ? 'bg-[#f7fdf9]' : 'bg-[#0f1722]'}`}>
+            <div className={`p-5 border-b flex items-center justify-between gap-3 ${themeClasses.border} ${theme === 'reader-light' ? 'bg-[#f7fdf9]' : 'bg-[#0f1722]'}`}>
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-[#04aa6d] text-white flex items-center justify-center shadow-xs">
                   <BookOpen className="w-4 h-4" />
@@ -2101,7 +2101,7 @@ export default function W3SchoolsNoteViewer({
             </div>
 
             {/* Modal Footer */}
-            <div className={`p-4 border-t flex items-center justify-between text-xs text-gray-500 ${themeClasses.border} ${theme === 'w3-light' ? 'bg-[#f7fdf9]' : 'bg-[#0f1722]'}`}>
+            <div className={`p-4 border-t flex items-center justify-between text-xs text-gray-500 ${themeClasses.border} ${theme === 'reader-light' ? 'bg-[#f7fdf9]' : 'bg-[#0f1722]'}`}>
               <span>Showing {sections.length} topics</span>
               <button
                 onClick={() => setTocDrawerOpen(false)}
@@ -2242,7 +2242,7 @@ export default function W3SchoolsNoteViewer({
                 {lightboxImage.caption}
               </span>
             )}
-            <span className="text-[11px] text-[#04aa6d] font-bold">W3Schools Authentic Photo Viewer</span>
+            <span className="text-[11px] text-[#04aa6d] font-bold">JoshNet Figure Viewer</span>
           </div>
         </div>
       )}
@@ -2257,12 +2257,12 @@ export default function W3SchoolsNoteViewer({
             className={`w-full max-w-xl h-full shadow-2xl flex flex-col justify-between border-l transition-all ${
               themeClasses.border
             } ${
-              theme === 'w3-light' ? 'bg-white text-gray-900' : 'bg-[#111927] text-white'
+              theme === 'reader-light' ? 'bg-white text-gray-900' : 'bg-[#111927] text-white'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drawer Header */}
-            <div className={`p-5 border-b flex items-center justify-between ${themeClasses.border} ${theme === 'w3-light' ? 'bg-[#f7fdf9]' : 'bg-[#0f1722]'}`}>
+            <div className={`p-5 border-b flex items-center justify-between ${themeClasses.border} ${theme === 'reader-light' ? 'bg-[#f7fdf9]' : 'bg-[#0f1722]'}`}>
               <div className="flex items-center gap-2.5">
                 <Camera className="w-5 h-5 text-amber-500" />
                 <div>
@@ -2294,7 +2294,7 @@ export default function W3SchoolsNoteViewer({
                   value={figuresFilterQuery}
                   onChange={(e) => setFiguresFilterQuery(e.target.value)}
                   className={`w-full pl-9 pr-4 py-2 rounded-xl text-xs border focus:outline-none focus:border-[#04aa6d] transition-all ${
-                    theme === 'w3-light' ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-slate-900 border-slate-800 text-white'
+                    theme === 'reader-light' ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-slate-900 border-slate-800 text-white'
                   }`}
                 />
               </div>
@@ -2321,7 +2321,7 @@ export default function W3SchoolsNoteViewer({
                       className={`rounded-2xl border p-3 transition-all hover:shadow-lg cursor-pointer group ${
                         themeClasses.border
                       } ${
-                        theme === 'w3-light' ? 'bg-gray-50/70 hover:bg-white' : 'bg-slate-900/40 hover:bg-slate-900/80'
+                        theme === 'reader-light' ? 'bg-gray-50/70 hover:bg-white' : 'bg-slate-900/40 hover:bg-slate-900/80'
                       }`}
                       onClick={() => {
                         setLightboxImage({ url: img.url, caption: img.caption, alt: img.caption });
@@ -2376,7 +2376,7 @@ export default function W3SchoolsNoteViewer({
             </div>
 
             {/* Drawer Footer */}
-            <div className={`p-4 border-t flex items-center justify-between text-xs text-gray-500 ${themeClasses.border} ${theme === 'w3-light' ? 'bg-[#f7fdf9]' : 'bg-[#0f1722]'}`}>
+            <div className={`p-4 border-t flex items-center justify-between text-xs text-gray-500 ${themeClasses.border} ${theme === 'reader-light' ? 'bg-[#f7fdf9]' : 'bg-[#0f1722]'}`}>
               <span>Click any image to view in Lightbox</span>
               <button
                 onClick={() => setShowFiguresDrawer(false)}

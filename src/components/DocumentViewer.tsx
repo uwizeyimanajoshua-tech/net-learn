@@ -4,7 +4,7 @@ import { Document, CategoryName, CATEGORIES, AISummary } from '../types.js';
 import LinuxSimulator from './LinuxSimulator.js';
 import PythonSimulator from './PythonSimulator.js';
 import OriginalDocumentRenderer from './OriginalDocumentRenderer.js';
-import W3SchoolsNoteViewer from './W3SchoolsNoteViewer.js';
+import CurriculumNoteViewer from './CurriculumNoteViewer.js';
 import { doc as fsDoc, getDoc } from 'firebase/firestore';
 import { db as firestoreDb, ensureFirestoreOnline, handleFirestoreError, OperationType } from '../firebase.js';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -810,10 +810,10 @@ export default function DocumentViewer({
   const [layoutMode, setLayoutMode] = useState<'standard' | 'split' | 'full'>('full');
   const [splitSide, setSplitSide] = useState<'left' | 'right'>('left');
 
-  // W3Schools-like Reading Controls State
+  // Syllabus Reading Controls State
   const [selectedSectionIndex, setSelectedSectionIndex] = useState<number>(0);
   const [readerFontSizeLevel, setReaderFontSizeLevel] = useState<number>(0);
-  const [readerTheme, setReaderTheme] = useState<'w3-light' | 'w3-dark' | 'w3-sepia'>('w3-light');
+  const [readerTheme, setReaderTheme] = useState<'reader-light' | 'reader-dark' | 'reader-sepia'>('reader-light');
   const [readingMode, setReadingMode] = useState<'chapters' | 'full'>('full');
   const [completedSectionIds, setCompletedSectionIds] = useState<string[]>(() => {
     try {
@@ -943,7 +943,7 @@ export default function DocumentViewer({
             return (
               <div key={partIdx} className="border border-gray-300/20 rounded-2xl overflow-hidden shadow-sm my-4 font-mono text-xs">
                 <div className={`px-4 py-2 flex items-center justify-between text-[11px] ${
-                  readerTheme === 'w3-dark' ? 'bg-[#1e2a38] text-gray-300' : 'bg-gray-100 text-gray-700'
+                  readerTheme === 'reader-dark' ? 'bg-[#1e2a38] text-gray-300' : 'bg-gray-100 text-gray-700'
                 }`}>
                   <span className="font-bold tracking-wider uppercase text-[#04aa6d]">
                     Example ({lang})
@@ -997,7 +997,7 @@ export default function DocumentViewer({
                   </div>
                 </div>
                 <pre className={`p-4 overflow-x-auto text-[11px] font-semibold leading-relaxed ${
-                  readerTheme === 'w3-dark' ? 'bg-slate-950 text-emerald-400' : 'bg-[#f5f6f7] text-[#111]'
+                  readerTheme === 'reader-dark' ? 'bg-slate-950 text-emerald-400' : 'bg-[#f5f6f7] text-[#111]'
                 }`}>
                   <code>{codeContent.trim()}</code>
                 </pre>
@@ -1340,7 +1340,7 @@ export default function DocumentViewer({
         fileInputRef.current.value = '';
       }
 
-      // Auto-load and view the newly uploaded document immediately in W3Schools Reader
+      // Auto-load and view the newly uploaded document immediately in Course Reader
       if (data?.document) {
         setSelectedCategory(data.document.category || 'All');
         setViewingDoc(data.document);
@@ -1637,7 +1637,7 @@ export default function DocumentViewer({
                   />
                 </div>
                 <div className={splitSide === 'right' ? 'xl:order-1' : 'xl:order-2'}>
-                  <W3SchoolsNoteViewer
+                  <CurriculumNoteViewer
                     document={viewingDoc}
                     darkMode={darkMode}
                     onNavigateHome={() => {
@@ -1663,7 +1663,7 @@ export default function DocumentViewer({
                 </div>
               </div>
             ) : (
-              <W3SchoolsNoteViewer
+              <CurriculumNoteViewer
                 document={viewingDoc}
                 darkMode={darkMode}
                 onNavigateHome={() => {

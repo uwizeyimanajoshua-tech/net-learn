@@ -65,9 +65,9 @@ export default function Dashboard({ progress, documents, onNavigateToSection, on
   ];
 
   const testimonials = [
-    { name: 'Joshua K.', role: 'Networking Student', text: 'JoshNet Elearning changed how I prepare for my Networking and Internet Technology exams! The Packet Tracer labs and interactive flashcards helped me pass my syllabus modules.', rating: 5 },
-    { name: 'Amina U.', role: 'Junior Linux Administrator', text: 'W3Schools has always been my go-to for reference, but JoshNet Elearning gives us personalized AI mentorship sessions grounded in our exact syllabus! The sandbox console simulations are incredible.', rating: 5 },
-    { name: 'Damien N.', role: 'Networking & Systems Major', text: 'Being able to take official timed exams and practice quizzes generated on demand for our Networking and Internet Technology courses on JoshNet Elearning is a complete game-changer.', rating: 5 }
+    { name: 'Tole Izabayo', role: 'Quality Assurance Specialist', text: 'JoshNet Elearning upholds high quality standards for Networking and Internet Technology training! Every Packet Tracer lab, interactive simulator, and exam module works smoothly and accurately across the syllabus.', rating: 5 },
+    { name: 'Dieudonne Mwubahamana', role: 'Junior Linux Administrator', text: 'Having structured technical study notes right alongside personalized AI mentorship grounded in our exact syllabus makes learning fast and practical. The sandbox console simulations are incredible.', rating: 5 },
+    { name: 'Ikoribitangaza Joyeuse', role: 'Networking & Systems Major', text: 'Being able to take official timed exams and practice quizzes generated on demand for our Networking and Internet Technology courses on JoshNet Elearning is a complete game-changer.', rating: 5 }
   ];
 
   const featuredDocs = documents.slice(0, 3);
