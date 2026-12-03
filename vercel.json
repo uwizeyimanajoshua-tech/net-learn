@@ -43,7 +43,7 @@
   ],
   "headers": [
     {
-      "source": "/(favicon\\.ico|favicon-16x16\\.png|favicon-32x32\\.png|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|logo\\.png|logo\\.jpg|manifest\\.webmanifest)",
+      "source": "/(favicon\\.ico|joshnet-favicon\\.ico|favicon-16x16\\.png|favicon-32x32\\.png|joshnet-icon-48\\.png|joshnet-icon-96\\.png|joshnet-icon-144\\.png|joshnet-icon-192\\.png|joshnet-icon-512\\.png|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|logo\\.png|logo\\.jpg|manifest\\.webmanifest)",
       "headers": [
         {
           "key": "Cache-Control",
