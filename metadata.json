@@ -1,6 +1,6 @@
 {
   "name": "NET LEARN",
-  "description": "A premium educational platform styled after W3Schools, built for Networking, IT, Linux, Python, and Technology students featuring integrated interactive simulations, virtual labs, and exams.",
+  "description": "Explore JoshNet Elearning, an online educational platform offering interactive virtual system simulators, practical programming environments, Linux system administration labs, database notes, networking resources, Python and Machine Learning practice.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

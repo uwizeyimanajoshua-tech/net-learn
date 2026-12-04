@@ -1,30 +1,37 @@
 {
   "name": "JoshNet Elearning",
   "short_name": "JoshNet",
-  "description": "Networking and Internet Technology E-Learning Platform founded by Uwizeyimana Joshua",
+  "description": "Explore JoshNet Elearning, an online educational platform offering interactive virtual system simulators, practical programming environments, Linux system administration labs, database notes, networking resources, Python and Machine Learning practice.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#0e1622",
   "icons": [
     {
-      "src": "/joshnet-icon-96.png",
-      "sizes": "96x96",
-      "type": "image/png"
-    },
-    {
-      "src": "/joshnet-icon-144.png",
-      "sizes": "144x144",
+      "src": "/joshnet-icon-48.png",
+      "sizes": "48x48",
       "type": "image/png"
     },
     {
       "src": "/joshnet-icon-192.png",
       "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
       "type": "image/png"
     },
     {
-      "src": "/joshnet-icon-512.png",
+      "src": "/favicon.png",
       "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "1024x1024",
       "type": "image/png"
     }
   ]

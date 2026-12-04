@@ -366,7 +366,7 @@ export default function AuthModal({ onSuccess, onClose, darkMode }: AuthModalPro
             onError={(e) => {
               if (!e.currentTarget.dataset.fallback) {
                 e.currentTarget.dataset.fallback = '1';
-                e.currentTarget.src = '/logo.png?v=4';
+                e.currentTarget.src = '/logo.png';
               }
             }}
           />

@@ -46,7 +46,7 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
           onError={(e) => {
             if (!e.currentTarget.dataset.fallback) {
               e.currentTarget.dataset.fallback = '1';
-              e.currentTarget.src = '/splash_ring.gif?v=2';
+              e.currentTarget.src = '/splash_ring.gif';
             }
           }}
         />
@@ -61,7 +61,7 @@ export default function SplashLoader({ onFinish, durationMs = 4000 }: SplashLoad
             onError={(e) => {
               if (!e.currentTarget.dataset.fallback) {
                 e.currentTarget.dataset.fallback = '1';
-                e.currentTarget.src = '/logo.png?v=5';
+                e.currentTarget.src = '/logo.png';
               }
             }}
           />
