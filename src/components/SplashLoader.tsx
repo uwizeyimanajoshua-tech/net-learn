@@ -56,13 +56,13 @@ export default function SplashLoader({ onFinish, durationMs = 1800 }: SplashLoad
           <div className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-blue-500 shadow-[0_0_10px_#3b82f6]" />
         </div>
 
-        {/* App Logo Centered Inside Professional Glassmorphic Badge */}
-        <div className="relative z-10 w-32 h-32 sm:w-40 sm:h-40 rounded-full bg-gradient-to-br from-slate-900 via-slate-950 to-blue-950 border-2 border-blue-500/40 shadow-[0_0_40px_rgba(59,130,246,0.35)] flex items-center justify-center p-3.5 overflow-hidden">
-          <div className="w-full h-full rounded-full bg-white/95 backdrop-blur-md flex items-center justify-center p-2.5 shadow-inner border border-white/20">
+        {/* App Logo Centered Inside Professional Glassmorphic Rounded Rectangle Badge to Prevent Text Cropping */}
+        <div className="relative z-10 w-44 h-32 sm:w-52 sm:h-36 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-950 to-blue-950 border-2 border-blue-500/50 shadow-[0_0_45px_rgba(59,130,246,0.4)] flex items-center justify-center p-3.5 overflow-hidden">
+          <div className="w-full h-full rounded-2xl bg-white/95 backdrop-blur-md flex items-center justify-center px-4 py-2 shadow-inner border border-white/20">
             <img
               src={joshnetLogo}
               alt="JoshNet Elearning Logo"
-              className="w-full h-full object-contain select-none drop-shadow-sm scale-105"
+              className="w-full h-full object-contain select-none drop-shadow-sm"
               referrerPolicy="no-referrer"
               onError={(e) => {
                 if (!e.currentTarget.dataset.fallback) {
