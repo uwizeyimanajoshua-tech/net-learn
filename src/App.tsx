@@ -197,8 +197,8 @@ export default function App() {
           desc: 'Master Networking and Internet Technology concepts with interactive study flashcards on JoshNet Elearning (JoshNet Learning).'
         },
         videos: {
-          title: 'Video Lectures & Practical Labs | JoshNet Elearning',
-          desc: 'Watch technical video lectures and systems engineering tutorials on JoshNet Elearning (JoshNet Learning).'
+          title: 'Video Tutorials & Practical Labs | JoshNet Elearning',
+          desc: 'Watch technical video tutorials and systems engineering tutorials on JoshNet Elearning (JoshNet Learning).'
         },
         community: {
           title: 'Student Community Forum | JoshNet Elearning',
@@ -784,7 +784,7 @@ export default function App() {
                   { id: 'quizzes', label: 'Quizzes Mode', action: () => handleNavigateToSection('exams') },
                   { id: 'exams_sim', label: 'Exams Simulator', action: () => handleNavigateToSection('exams') },
                   { id: 'resources', label: 'Resources Library', action: () => handleNavigateToSection('documents') },
-                  { id: 'videos_view', label: 'Video Lectures', action: () => handleNavigateToSection('videos') },
+                  { id: 'videos_view', label: 'Video Tutorials', action: () => handleNavigateToSection('videos') },
                   { id: 'discussions', label: 'Peer Discussions', action: () => handleNavigateToSection('community') },
                   { id: 'ai_tutor_chat', label: 'NIT AI', action: () => handleNavigateToSection('ai_chat') },
                 ].map((item) => {

@@ -494,7 +494,7 @@ export default function VideoLectures({ darkMode = false, onNavigateToTab, user 
               <MonitorPlay className="w-5 h-5" />
             </div>
             <h1 className={`font-display text-2xl sm:text-3xl font-black tracking-tight ${darkMode ? 'text-white' : 'text-gray-900'}`}>
-              Academic Video Lectures
+              Academic Video Tutorials
             </h1>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mt-1">
@@ -933,7 +933,7 @@ export default function VideoLectures({ darkMode = false, onNavigateToTab, user 
             darkMode ? 'bg-slate-900 border-white/10 text-white' : 'bg-white border-gray-200 text-gray-900'
           }`}>
             <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-white/10">
-              <h3 className="font-display font-black text-lg">Add Academic Video Lecture</h3>
+              <h3 className="font-display font-black text-lg">Add Academic Video Tutorial</h3>
               <button 
                 onClick={() => setShowAddModal(false)}
                 className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 transition cursor-pointer"
