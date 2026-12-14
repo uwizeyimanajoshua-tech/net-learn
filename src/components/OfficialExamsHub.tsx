@@ -793,10 +793,10 @@ export default function OfficialExamsHub({
         const optionLines = lines.slice(1);
         const lowerBlock = block.toLowerCase();
 
-        if (lowerBlock.includes('true') && lowerBlock.includes('false')) {
+        if (lowerBlock.includes('true') && lowerBlock.includes('false') && !lowerBlock.includes('->')) {
           qKind = 'true_false';
           options = ['True', 'False'];
-          if (lowerBlock.includes('answer: false') || lowerBlock.includes('correct: false')) {
+          if (lowerBlock.includes('answer: false') || lowerBlock.includes('correct: false') || lowerBlock.includes('b. false')) {
             answerIdx = 1;
           } else {
             answerIdx = 0;
@@ -815,25 +815,31 @@ export default function OfficialExamsHub({
           if (pairs.length >= 2) {
             matchingPairs = pairs;
             options = pairs.map(p => p.match);
+          } else {
+            matchingPairs = [
+              { prompt: 'Item 1', match: 'Match A' },
+              { prompt: 'Item 2', match: 'Match B' }
+            ];
+            options = ['Match A', 'Match B'];
           }
         } else {
           qKind = 'mcq';
           const extractedOpts: string[] = [];
           for (const l of optionLines) {
-            if (/^[a-d][\.\)]/i.test(l)) {
-              extractedOpts.push(l.replace(/^[a-d][\.\)]\s*/i, '').trim());
+            if (/^[a-e][\.\)]/i.test(l)) {
+              extractedOpts.push(l.replace(/^[a-e][\.\)]\s*/i, '').trim());
             }
           }
           if (extractedOpts.length >= 2) {
             options = extractedOpts;
           } else {
-            const generic = optionLines.filter(l => !l.toLowerCase().startsWith('answer')).slice(0, 4);
+            const generic = optionLines.filter(l => !l.toLowerCase().startsWith('answer') && !l.toLowerCase().startsWith('correct')).slice(0, 5);
             if (generic.length >= 2) options = generic;
           }
 
-          const ansLine = optionLines.find(l => l.toLowerCase().startsWith('answer') || l.toLowerCase().startsWith('correct'));
+          const ansLine = optionLines.find(l => l.toLowerCase().startsWith('answer') || l.toLowerCase().startsWith('correct') || l.toLowerCase().startsWith('ans'));
           if (ansLine) {
-            const matchLetter = ansLine.match(/[a-d]/i);
+            const matchLetter = ansLine.match(/[a-e]/i);
             if (matchLetter) {
               const charCode = matchLetter[0].toUpperCase().charCodeAt(0) - 65;
               if (charCode >= 0 && charCode < options.length) {
@@ -857,15 +863,15 @@ export default function OfficialExamsHub({
       }
 
       if (parsed.length > 0) {
-        setFormQuestions(prev => [...prev, ...parsed]);
+        setFormQuestions(parsed);
         setBulkPasteText('');
         setShowBulkPasteModal(false);
         setStatusBanner({
           type: 'success',
-          text: `Successfully parsed and added ${parsed.length} questions instantly!`
+          text: `Successfully pasted and structured ${parsed.length} exam questions instantly!`
         });
       } else {
-        setStatusBanner({ type: 'error', text: 'Could not parse questions. Please check formatting (e.g. 1. Question text, A., B., C., D.).' });
+        setStatusBanner({ type: 'error', text: 'Could not parse exam text. Please ensure questions are numbered (e.g. 1. , 2. ) with options (a., b., c., d.).' });
       }
     } catch (err: any) {
       setStatusBanner({ type: 'error', text: 'Bulk parse error: ' + err.message });
