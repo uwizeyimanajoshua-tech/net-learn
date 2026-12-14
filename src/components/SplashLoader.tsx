@@ -56,20 +56,22 @@ export default function SplashLoader({ onFinish, durationMs = 1800 }: SplashLoad
           <div className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-blue-500 shadow-[0_0_10px_#3b82f6]" />
         </div>
 
-        {/* App Logo Centered Flawlessly Inside Sleek Dark Circular Badge */}
-        <div className="relative z-10 w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-slate-900 border-2 border-slate-700 shadow-[0_0_35px_rgba(59,130,246,0.3)] flex items-center justify-center p-3 overflow-hidden">
-          <img
-            src={joshnetLogo}
-            alt="JoshNet Elearning Logo"
-            className="w-full h-full object-contain select-none drop-shadow-md"
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              if (!e.currentTarget.dataset.fallback) {
-                e.currentTarget.dataset.fallback = '1';
-                e.currentTarget.src = '/logo.png';
-              }
-            }}
-          />
+        {/* App Logo Centered Inside Professional Glassmorphic Badge */}
+        <div className="relative z-10 w-32 h-32 sm:w-40 sm:h-40 rounded-full bg-gradient-to-br from-slate-900 via-slate-950 to-blue-950 border-2 border-blue-500/40 shadow-[0_0_40px_rgba(59,130,246,0.35)] flex items-center justify-center p-3.5 overflow-hidden">
+          <div className="w-full h-full rounded-full bg-white/95 backdrop-blur-md flex items-center justify-center p-2.5 shadow-inner border border-white/20">
+            <img
+              src={joshnetLogo}
+              alt="JoshNet Elearning Logo"
+              className="w-full h-full object-contain select-none drop-shadow-sm scale-105"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (!e.currentTarget.dataset.fallback) {
+                  e.currentTarget.dataset.fallback = '1';
+                  e.currentTarget.src = '/logo.png';
+                }
+              }}
+            />
+          </div>
         </div>
       </div>
 
