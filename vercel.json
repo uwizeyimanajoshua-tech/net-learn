@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 60,
+      "memory": 1024,
+      "includeFiles": "{db_store.json,firebase-applet-config.json}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/BingSiteAuth.xml",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/googleced4164132c1cca0.html",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/4f8a2e9b7c1d406a93e5f8b2c7a1d4e6.txt",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/robots.txt"
+    },
+    {
+      "source": "/opensearch.xml",
+      "destination": "/opensearch.xml"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.ts"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(favicon\\.ico|favicon\\.png|og-image\\.png|splash_ring\\.gif|joshnet-favicon\\.ico|favicon-16x16\\.png|favicon-32x32\\.png|joshnet-icon-48\\.png|joshnet-icon-96\\.png|joshnet-icon-144\\.png|joshnet-icon-192\\.png|joshnet-icon-512\\.png|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|logo\\.png|logo\\.jpg|manifest\\.webmanifest)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
+  ]
+}
+

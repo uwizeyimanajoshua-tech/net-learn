@@ -1,0 +1,6 @@
+{
+  "name": "NET LEARN",
+  "description": "Explore JoshNet Elearning, an online educational platform offering interactive virtual system simulators, practical programming environments, Linux system administration labs, database notes, networking resources, Python and Machine Learning practice.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
