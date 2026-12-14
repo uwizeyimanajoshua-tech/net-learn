@@ -272,6 +272,8 @@ export default function OfficialExamsHub({
   const [savingExam, setSavingExam] = useState<boolean>(false);
   const [aiDraftCount, setAiDraftCount] = useState<number>(5);
   const [aiDraftLoading, setAiDraftLoading] = useState<boolean>(false);
+  const [showBulkPasteModal, setShowBulkPasteModal] = useState<boolean>(false);
+  const [bulkPasteText, setBulkPasteText] = useState<string>('');
 
   // Admin Delete Confirmation & Submissions Modal State
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -764,6 +766,109 @@ export default function OfficialExamsHub({
       setStatusBanner({ type: 'error', text: err.message || 'Failed to draft questions.' });
     } finally {
       setAiDraftLoading(false);
+    }
+  };
+
+  const handleBulkParseQuestions = () => {
+    if (!bulkPasteText.trim()) {
+      setStatusBanner({ type: 'error', text: 'Please paste exam text first.' });
+      return;
+    }
+    try {
+      const rawBlocks = bulkPasteText.split(/(?=\b(?:Q\d+|\d+[\.\)]\s*|Question\s+\d+))/i).filter(b => b.trim());
+      const blocksToParse = rawBlocks.length > 0 ? rawBlocks : [bulkPasteText];
+      const parsed: QuizQuestion[] = [];
+
+      for (let i = 0; i < blocksToParse.length; i++) {
+        const block = blocksToParse[i];
+        const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+        if (lines.length === 0) continue;
+
+        let qText = lines[0].replace(/^(?:Q\d+|\d+[\.\)]\s*|Question\s+\d+[:\s]*)/i, '').trim();
+        let options: string[] = ['Option A', 'Option B', 'Option C', 'Option D'];
+        let answerIdx = 0;
+        let qKind: QuestionKind = 'mcq';
+        let matchingPairs: MatchingPair[] = [{ prompt: '', match: '' }, { prompt: '', match: '' }];
+
+        const optionLines = lines.slice(1);
+        const lowerBlock = block.toLowerCase();
+
+        if (lowerBlock.includes('true') && lowerBlock.includes('false')) {
+          qKind = 'true_false';
+          options = ['True', 'False'];
+          if (lowerBlock.includes('answer: false') || lowerBlock.includes('correct: false')) {
+            answerIdx = 1;
+          } else {
+            answerIdx = 0;
+          }
+        } else if (lowerBlock.includes('->') || lowerBlock.includes('match')) {
+          qKind = 'matching';
+          const pairs: MatchingPair[] = [];
+          for (const l of optionLines) {
+            if (l.includes('->')) {
+              const parts = l.split('->').map(s => s.trim());
+              if (parts.length === 2) {
+                pairs.push({ prompt: parts[0], match: parts[1] });
+              }
+            }
+          }
+          if (pairs.length >= 2) {
+            matchingPairs = pairs;
+            options = pairs.map(p => p.match);
+          }
+        } else {
+          qKind = 'mcq';
+          const extractedOpts: string[] = [];
+          for (const l of optionLines) {
+            if (/^[a-d][\.\)]/i.test(l)) {
+              extractedOpts.push(l.replace(/^[a-d][\.\)]\s*/i, '').trim());
+            }
+          }
+          if (extractedOpts.length >= 2) {
+            options = extractedOpts;
+          } else {
+            const generic = optionLines.filter(l => !l.toLowerCase().startsWith('answer')).slice(0, 4);
+            if (generic.length >= 2) options = generic;
+          }
+
+          const ansLine = optionLines.find(l => l.toLowerCase().startsWith('answer') || l.toLowerCase().startsWith('correct'));
+          if (ansLine) {
+            const matchLetter = ansLine.match(/[a-d]/i);
+            if (matchLetter) {
+              const charCode = matchLetter[0].toUpperCase().charCodeAt(0) - 65;
+              if (charCode >= 0 && charCode < options.length) {
+                answerIdx = charCode;
+              }
+            }
+          }
+        }
+
+        parsed.push({
+          id: `eq_bulk_${Date.now()}_${i + 1}`,
+          question: qText || `Question ${i + 1}`,
+          questionKind: qKind,
+          options: options.length > 0 ? options : ['', '', '', ''],
+          answer: answerIdx,
+          matchingPairs: qKind === 'matching' ? matchingPairs : undefined,
+          marks: 1,
+          explanation: '',
+          topicTag: formUnitTitle || formCategory
+        });
+      }
+
+      if (parsed.length > 0) {
+        setFormQuestions(prev => [...prev, ...parsed]);
+        setBulkPasteText('');
+        setShowBulkPasteModal(false);
+        setStatusBanner({
+          type: 'success',
+          text: `Successfully parsed and added ${parsed.length} questions instantly!`
+        });
+      } else {
+        setStatusBanner({ type: 'error', text: 'Could not parse questions. Please check formatting (e.g. 1. Question text, A., B., C., D.).' });
+      }
+    } catch (err: any) {
+      setStatusBanner({ type: 'error', text: 'Bulk parse error: ' + err.message });
     }
   };
 
@@ -2556,16 +2661,73 @@ export default function OfficialExamsHub({
                 {[3, 5, 10, 15, 20].map(n => <option key={n} value={n}>{n} Questions</option>)}
               </select>
             </div>
-            <button
-              type="button"
-              disabled={aiDraftLoading}
-              onClick={handleAiDraftQuestions}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{aiDraftLoading ? 'Drafting...' : 'Auto-Draft Questions to Edit'}</span>
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setShowBulkPasteModal(true)}
+                className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold cursor-pointer flex items-center gap-1.5 shadow-sm"
+              >
+                <span>📋 Bulk Paste Exam Text</span>
+              </button>
+              <button
+                type="button"
+                disabled={aiDraftLoading}
+                onClick={handleAiDraftQuestions}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{aiDraftLoading ? 'Drafting...' : 'Auto-Draft Questions to Edit'}</span>
+              </button>
+            </div>
           </div>
+
+          {/* Bulk Paste Modal */}
+          {showBulkPasteModal && (
+            <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className={`w-full max-w-2xl p-6 rounded-3xl border space-y-4 shadow-2xl animate-fade-in ${
+                darkMode ? 'bg-[#0e1622] border-white/15 text-white' : 'bg-white border-gray-200 text-gray-900'
+              }`}>
+                <div className="flex items-center justify-between pb-3 border-b border-gray-500/20">
+                  <h3 className="font-display font-black text-lg">Bulk Paste Exam Questions</h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkPasteModal(false)}
+                    className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p className="text-xs text-gray-400">
+                  Paste your entire exam text below. The parser will automatically detect question numbers (e.g. 1., Q1), options (A, B, C, D), True/False, or Matching pairs (`Prompt &gt; Match`) and add them instantly!
+                </p>
+                <textarea
+                  rows={10}
+                  value={bulkPasteText}
+                  onChange={e => setBulkPasteText(e.target.value)}
+                  placeholder={`Example format:\n1. What is the default gateway?\nA. IP Router\nB. Switch\nC. Hub\nD. Bridge\nAnswer: A\n\n2. DHCP runs on UDP port 67. True or False?\nTrue\nFalse\nAnswer: True`}
+                  className={`w-full p-3 rounded-xl border text-xs font-mono ${
+                    darkMode ? 'bg-black/40 border-white/15 text-white' : 'bg-gray-50 border-gray-300'
+                  }`}
+                />
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkPasteModal(false)}
+                    className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkParseQuestions}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer shadow-md"
+                  >
+                    Parse & Add All Questions
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Questions Composer with Per-Question Marks */}
           <div className="space-y-4">
