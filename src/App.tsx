@@ -42,7 +42,7 @@ export default function App() {
   const [token, setToken] = useState<string>(() => initialSession.token);
   const [showAuthOverlay, setShowAuthOverlay] = useState(false);
   const [authInitialTab, setAuthInitialTab] = useState<'google' | 'standard'>('google');
-  const [showSplash, setShowSplash] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
   
   // Navigation
   const [activeTab, setActiveTab] = useState<string>('dashboard');
