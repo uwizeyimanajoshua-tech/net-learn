@@ -7,7 +7,8 @@ import dotenv from 'dotenv';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { db, sqlClient, syncFromFirestore, syncDocumentsIfStale, syncAppCollectionsIfStale, hasBrokenCurriculumStubs } from './src/db/store.js';
+import { functionBaseUrl } from '@neon/env';
+import { db, runNeon, syncFromFirestore, syncDocumentsIfStale, syncAppCollectionsIfStale, hasBrokenCurriculumStubs } from './src/db/store.js';
 import { CATEGORIES } from './src/types.js';
 import type { ChatMessage, ChatSession, Document, DocumentSection, AISummary, Quiz, QuizQuestion, Flashcard, OfficialExam, ExamSession, ExamSubmission, SubmittedAnswerDetail, AssessmentType, GradingMethod, QuestionKind, ExamAnswerValue, MatchingAnswerResult, MatchingPair } from './src/types.js';
 
@@ -4517,23 +4518,25 @@ app.post('/api/chats/:id/message', async (req, res) => {
 
   let chat = db.getChatById(id);
   if (!chat) {
-    if (sqlClient) {
-      try {
-        const rows = (await sqlClient`SELECT * FROM chats WHERE id = ${id};`) as any[];
-        if (rows && rows.length > 0) {
-          const r = rows[0];
-          chat = {
-            id: r.id,
-            userId: r.user_id,
-            title: r.title,
-            docId: r.doc_id,
-            category: r.category,
-            messages: typeof r.messages === 'string' ? JSON.parse(r.messages) : (r.messages || []),
-            createdAt: r.created_at,
-            updatedAt: r.updated_at
-          };
-        }
-      } catch (e) {}
+    const neonChat = await runNeon(async (sql) => {
+      const rows = (await sql`SELECT * FROM chats WHERE id = ${id};`) as any[];
+      if (rows && rows.length > 0) {
+        const r = rows[0];
+        return {
+          id: r.id,
+          userId: r.user_id,
+          title: r.title,
+          docId: r.doc_id,
+          category: r.category,
+          messages: typeof r.messages === 'string' ? JSON.parse(r.messages) : (r.messages || []),
+          createdAt: r.created_at,
+          updatedAt: r.updated_at
+        };
+      }
+      return null;
+    });
+    if (neonChat) {
+      chat = neonChat;
     }
     if (!chat) {
       chat = db.createChat({
@@ -7160,20 +7163,23 @@ app.get('/api/neon/status', async (req, res) => {
   let userCount = 0;
   let docCount = 0;
 
-  if (sqlClient) {
-    try {
-      const v = (await sqlClient`SELECT version();`) as any[];
-      if (v && v.length > 0) {
-        postgresConnected = true;
-        postgresVersion = (v[0] as any).version;
-      }
-      const u = (await sqlClient`SELECT count(*) FROM users;`) as any[];
-      userCount = Number((u[0] as any).count || 0);
-      const d = (await sqlClient`SELECT count(*) FROM documents;`) as any[];
-      docCount = Number((d[0] as any).count || 0);
-    } catch (e: any) {
-      console.warn('Neon Postgres status check error:', e);
-    }
+  const pgStatus = await runNeon(async (sql) => {
+    const v = (await sql`SELECT version();`) as any[];
+    const u = (await sql`SELECT count(*) FROM users;`) as any[];
+    const d = (await sql`SELECT count(*) FROM documents;`) as any[];
+    return {
+      connected: !!(v && v.length > 0),
+      version: v && v.length > 0 ? String((v[0] as any).version || '') : '',
+      userCount: Number((u?.[0] as any)?.count || 0),
+      docCount: Number((d?.[0] as any)?.count || 0)
+    };
+  });
+
+  if (pgStatus) {
+    postgresConnected = pgStatus.connected;
+    postgresVersion = pgStatus.version;
+    userCount = pgStatus.userCount;
+    docCount = pgStatus.docCount;
   }
 
   if (s3Client) {
@@ -7184,9 +7190,16 @@ app.get('/api/neon/status', async (req, res) => {
         Body: `Health check at ${new Date().toISOString()}`
       }));
       objectStorageConnected = true;
-    } catch (e: any) {
-      console.warn('Neon Object Storage status check error:', e);
+    } catch {
+      objectStorageConnected = false;
     }
+  }
+
+  let helloUrl: string | null = null;
+  try {
+    helloUrl = functionBaseUrl('hello');
+  } catch {
+    helloUrl = null;
   }
 
   res.json({
@@ -7204,7 +7217,7 @@ app.get('/api/neon/status', async (req, res) => {
         mode: s3Client ? 'S3 bucket (assets)' : 'Neon Postgres DB & Local Storage (No AWS keys required)'
       },
       functions: {
-        helloUrl: process.env.NEON_FUNCTION_HELLO_BASE_URL || null
+        helloUrl
       }
     }
   });

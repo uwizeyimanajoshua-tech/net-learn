@@ -159,25 +159,54 @@ function prepareDocumentForFirestore(docObj: any): Record<string, any> {
 import { neon } from '@neondatabase/serverless';
 
 // Initialize Neon Postgres client
-const databaseUrl = process.env.DATABASE_URL || process.env.DATABASE_URL_UNPOOLED;
+const databaseUrl = (process.env.DATABASE_URL || process.env.DATABASE_URL_UNPOOLED || '').trim();
 export let sqlClient: ReturnType<typeof neon> | null = null;
-if (databaseUrl) {
+let neonCooldownUntil = 0;
+let neonOfflineLogged = false;
+
+function isNeonConnectionError(err: any): boolean {
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('error connecting to database') ||
+    msg.includes('neon timeout') ||
+    msg.includes('enotfound') ||
+    msg.includes('econnrefused') ||
+    msg.includes('etimedout') ||
+    msg.includes('eai_again') ||
+    msg.includes('socket') ||
+    msg.includes('network') ||
+    msg.includes('und_err_')
+  );
+}
+
+if (databaseUrl && /^postgres(ql)?:\/\//i.test(databaseUrl)) {
   try {
     sqlClient = neon(databaseUrl);
     console.log('[Neon Postgres] Client initialized with DATABASE_URL');
   } catch (err) {
-    console.warn('[Neon Postgres] Client initialization skipped:', err);
+    console.info('[Neon Postgres] Client initialization skipped; using Firestore & local store.');
   }
 }
 
 export async function runNeon<T>(op: (sql: ReturnType<typeof neon>) => Promise<T>): Promise<T | null> {
-  if (!sqlClient) return null;
+  if (!sqlClient || Date.now() < neonCooldownUntil) return null;
   try {
     const opPromise = op(sqlClient);
     const timeoutPromise = new Promise<null>((_, reject) => setTimeout(() => reject(new Error('Neon timeout')), 3000));
-    return await Promise.race([opPromise, timeoutPromise]);
+    const result = await Promise.race([opPromise, timeoutPromise]);
+    neonOfflineLogged = false;
+    return result;
   } catch (err: any) {
-    console.warn('[Neon Postgres] Query notice:', err?.message || err);
+    if (isNeonConnectionError(err)) {
+      neonCooldownUntil = Date.now() + 5 * 60 * 1000;
+      if (!neonOfflineLogged) {
+        neonOfflineLogged = true;
+        console.info('[Neon Postgres] Database unreachable in this environment; continuing with Firestore & local store.');
+      }
+    } else {
+      console.info('[Neon Postgres] Query skipped:', err?.message || 'unavailable');
+    }
     return null;
   }
 }
@@ -559,23 +588,19 @@ export const db = {
     }
 
     runNeon(async (sql) => {
-      try {
-        const safeText = (newDoc.textContent || '').replace(/\0/g, '').replace(/\\u0000/g, '').slice(0, 400000);
-        const safeFileData = (newDoc.fileData || '').replace(/\0/g, '').replace(/\\u0000/g, '');
-        const safeSplitJson = JSON.stringify(newDoc.splitContent || []).replace(/\0/g, '').replace(/\\u0000/g, '');
-        const safeDiagramsJson = JSON.stringify((newDoc as any).diagrams || []).replace(/\0/g, '').replace(/\\u0000/g, '');
-        const safeName = (newDoc.name || '').replace(/\0/g, '').replace(/\\u0000/g, '');
-        const safeCategory = (newDoc.category || '').replace(/\0/g, '').replace(/\\u0000/g, '');
-        const summaryStr = typeof newDoc.summary === 'string' ? newDoc.summary : (newDoc.summary ? JSON.stringify(newDoc.summary) : '');
-        const safeSummary = summaryStr.replace(/\0/g, '').replace(/\\u0000/g, '');
-        await sql`
-          INSERT INTO documents (id, name, category, size, page_count, summary, split_content, diagrams, download_url, file_key, created_at, bookmarked, text_content, file_data)
-          VALUES (${newDoc.id}, ${safeName}, ${safeCategory}, ${newDoc.size || 0}, ${(newDoc as any).pageCount || 1}, ${safeSummary}, ${safeSplitJson}::jsonb, ${safeDiagramsJson}::jsonb, ${(newDoc as any).downloadUrl || null}, ${(newDoc as any).fileKey || null}, ${(newDoc as any).createdAt || new Date().toISOString()}, ${(newDoc as any).bookmarked ?? false}, ${safeText}, ${safeFileData || null})
-          ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, summary = EXCLUDED.summary, split_content = EXCLUDED.split_content, diagrams = EXCLUDED.diagrams, file_key = EXCLUDED.file_key, download_url = EXCLUDED.download_url, text_content = EXCLUDED.text_content, file_data = EXCLUDED.file_data;
-        `;
-      } catch (sqlErr: any) {
-        console.warn('Postgres document insertion notice:', sqlErr?.message || sqlErr);
-      }
+      const safeText = (newDoc.textContent || '').replace(/\0/g, '').replace(/\\u0000/g, '').slice(0, 400000);
+      const safeFileData = (newDoc.fileData || '').replace(/\0/g, '').replace(/\\u0000/g, '');
+      const safeSplitJson = JSON.stringify(newDoc.splitContent || []).replace(/\0/g, '').replace(/\\u0000/g, '');
+      const safeDiagramsJson = JSON.stringify((newDoc as any).diagrams || []).replace(/\0/g, '').replace(/\\u0000/g, '');
+      const safeName = (newDoc.name || '').replace(/\0/g, '').replace(/\\u0000/g, '');
+      const safeCategory = (newDoc.category || '').replace(/\0/g, '').replace(/\\u0000/g, '');
+      const summaryStr = typeof newDoc.summary === 'string' ? newDoc.summary : (newDoc.summary ? JSON.stringify(newDoc.summary) : '');
+      const safeSummary = summaryStr.replace(/\0/g, '').replace(/\\u0000/g, '');
+      await sql`
+        INSERT INTO documents (id, name, category, size, page_count, summary, split_content, diagrams, download_url, file_key, created_at, bookmarked, text_content, file_data)
+        VALUES (${newDoc.id}, ${safeName}, ${safeCategory}, ${newDoc.size || 0}, ${(newDoc as any).pageCount || 1}, ${safeSummary}, ${safeSplitJson}::jsonb, ${safeDiagramsJson}::jsonb, ${(newDoc as any).downloadUrl || null}, ${(newDoc as any).fileKey || null}, ${(newDoc as any).createdAt || new Date().toISOString()}, ${(newDoc as any).bookmarked ?? false}, ${safeText}, ${safeFileData || null})
+        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, summary = EXCLUDED.summary, split_content = EXCLUDED.split_content, diagrams = EXCLUDED.diagrams, file_key = EXCLUDED.file_key, download_url = EXCLUDED.download_url, text_content = EXCLUDED.text_content, file_data = EXCLUDED.file_data;
+      `;
     });
 
     return localDoc;
@@ -1015,91 +1040,96 @@ export const db = {
   }
 };
 
+function safeJsonParse<T>(val: any, fallback: T): T {
+  if (typeof val !== 'string') return (val ?? fallback) as T;
+  try {
+    return JSON.parse(val) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function syncFromNeon() {
   await runNeon(async (sql) => {
-    try {
-      const users = (await sql`SELECT * FROM users;`) as any[];
-      const documents = (await sql`SELECT * FROM documents;`) as any[];
-      const chats = (await sql`SELECT * FROM chats;`) as any[];
-      const quizzes = (await sql`SELECT * FROM quizzes;`) as any[];
-      const flashcards = (await sql`SELECT * FROM flashcards;`) as any[];
+    const users = (await sql`SELECT * FROM users;`) as any[];
+    const documents = (await sql`SELECT * FROM documents;`) as any[];
+    const chats = (await sql`SELECT * FROM chats;`) as any[];
+    const quizzes = (await sql`SELECT * FROM quizzes;`) as any[];
+    const flashcards = (await sql`SELECT * FROM flashcards;`) as any[];
 
-      const localDB = loadDB();
-      if (users && users.length > 0) {
-        localDB.users = users.map((u: any) => ({
-          id: u.id,
-          email: u.email,
-          username: u.username,
-          password: u.password,
-          role: u.role,
-          isVerified: u.is_verified,
-          createdAt: u.created_at,
-          avatar: u.avatar,
-          resetToken: u.reset_token,
-          resetExpires: u.reset_expires ? Number(u.reset_expires) : undefined
-        }));
-      }
-      if (documents && documents.length > 0) {
-        localDB.documents = documents.map((d: any) => ({
-          id: d.id,
-          name: d.name,
-          type: d.type || 'pdf',
-          size: Number(d.size),
-          category: d.category,
-          textContent: d.text_content || d.summary || '',
-          uploadedAt: d.created_at || new Date().toISOString(),
-          userId: d.user_id || 'usr_admin',
-          bookmarks: [],
-          pageCount: d.page_count,
-          summary: d.summary,
-          splitContent: typeof d.split_content === 'string' ? JSON.parse(d.split_content) : (d.split_content || []),
-          diagrams: typeof d.diagrams === 'string' ? JSON.parse(d.diagrams) : (d.diagrams || []),
-          downloadUrl: d.download_url,
-          fileKey: d.file_key,
-          fileData: d.file_data || undefined,
-          createdAt: d.created_at,
-          bookmarked: d.bookmarked
-        }));
-      }
-      if (chats && chats.length > 0) {
-        localDB.chats = chats.map((c: any) => ({
-          id: c.id,
-          userId: c.user_id,
-          title: c.title,
-          docId: c.doc_id,
-          category: c.category,
-          messages: typeof c.messages === 'string' ? JSON.parse(c.messages) : (c.messages || []),
-          createdAt: c.created_at,
-          updatedAt: c.updated_at
-        }));
-      }
-      if (quizzes && quizzes.length > 0) {
-        localDB.quizzes = quizzes.map((q: any) => ({
-          id: q.id,
-          title: q.title,
-          category: q.category,
-          docId: q.doc_id,
-          questions: typeof q.questions === 'string' ? JSON.parse(q.questions) : (q.questions || []),
-          createdAt: q.created_at
-        }));
-      }
-      if (flashcards && flashcards.length > 0) {
-        localDB.flashcards = flashcards.map((f: any) => ({
-          id: f.id,
-          userId: f.user_id,
-          docId: f.doc_id,
-          category: f.category,
-          front: f.question,
-          back: f.answer,
-          isMastered: f.mastered,
-          createdAt: f.created_at
-        }));
-      }
-      saveDB(localDB);
-      console.log(`[Neon Postgres] Synced ${localDB.users.length} users, ${localDB.documents.length} docs, ${localDB.chats.length} chats.`);
-    } catch (neonSyncErr: any) {
-      console.warn('[Neon Postgres] syncFromNeon notice:', neonSyncErr?.message || neonSyncErr);
+    const localDB = loadDB();
+    if (users && users.length > 0) {
+      localDB.users = users.map((u: any) => ({
+        id: u.id,
+        email: u.email,
+        username: u.username,
+        password: u.password,
+        role: u.role,
+        isVerified: u.is_verified,
+        createdAt: u.created_at,
+        avatar: u.avatar,
+        resetToken: u.reset_token,
+        resetExpires: u.reset_expires ? Number(u.reset_expires) : undefined
+      }));
     }
+    if (documents && documents.length > 0) {
+      localDB.documents = documents.map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        type: d.type || 'pdf',
+        size: Number(d.size),
+        category: d.category,
+        textContent: d.text_content || d.summary || '',
+        uploadedAt: d.created_at || new Date().toISOString(),
+        userId: d.user_id || 'usr_admin',
+        bookmarks: [],
+        pageCount: d.page_count,
+        summary: d.summary,
+        splitContent: safeJsonParse(d.split_content, []),
+        diagrams: safeJsonParse(d.diagrams, []),
+        downloadUrl: d.download_url,
+        fileKey: d.file_key,
+        fileData: d.file_data || undefined,
+        createdAt: d.created_at,
+        bookmarked: d.bookmarked
+      }));
+    }
+    if (chats && chats.length > 0) {
+      localDB.chats = chats.map((c: any) => ({
+        id: c.id,
+        userId: c.user_id,
+        title: c.title,
+        docId: c.doc_id,
+        category: c.category,
+        messages: safeJsonParse(c.messages, []),
+        createdAt: c.created_at,
+        updatedAt: c.updated_at
+      }));
+    }
+    if (quizzes && quizzes.length > 0) {
+      localDB.quizzes = quizzes.map((q: any) => ({
+        id: q.id,
+        title: q.title,
+        category: q.category,
+        docId: q.doc_id,
+        questions: safeJsonParse(q.questions, []),
+        createdAt: q.created_at
+      }));
+    }
+    if (flashcards && flashcards.length > 0) {
+      localDB.flashcards = flashcards.map((f: any) => ({
+        id: f.id,
+        userId: f.user_id,
+        docId: f.doc_id,
+        category: f.category,
+        front: f.question,
+        back: f.answer,
+        isMastered: f.mastered,
+        createdAt: f.created_at
+      }));
+    }
+    saveDB(localDB);
+    console.log(`[Neon Postgres] Synced ${localDB.users.length} users, ${localDB.documents.length} docs, ${localDB.chats.length} chats.`);
   });
 }
 
