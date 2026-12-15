@@ -167,8 +167,8 @@ Allow: /sitemap.xml
 Allow: /opensearch.xml
 Allow: /BingSiteAuth.xml
 Allow: /4f8a2e9b7c1d406a93e5f8b2c7a1d4e6.txt
-Allow: /*.png$
-Allow: /*.ico$
+Allow: /*.png
+Allow: /*.ico
 Disallow: /api/auth/
 Disallow: /api/chats/
 Disallow: /api/progress/

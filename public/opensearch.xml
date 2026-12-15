@@ -3,6 +3,6 @@
   <ShortName>JoshNet Elearning</ShortName>
   <Description>Search JoshNet Elearning (JoshNet Learning) — Networking and Internet Technology courses, notes, and simulators founded by Uwizeyimana Joshua.</Description>
   <InputEncoding>UTF-8</InputEncoding>
-  <Image width="96" height="96" type="image/png">https://net-learn-psi.vercel.app/joshnet-icon-96.png</Image>
+  <Image width="96" height="96" type="image/png">https://net-learn-psi.vercel.app/joshnet-icon-96.png?v=20261215</Image>
   <Url type="text/html" method="get" template="https://net-learn-psi.vercel.app/?search={searchTerms}" />
 </OpenSearchDescription>
