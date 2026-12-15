@@ -497,7 +497,7 @@ export default function App() {
 
   return (
     <div className={`min-h-screen font-sans ${darkMode ? 'bg-[#0b1116] text-slate-200' : 'bg-gray-50 text-gray-900'} flex flex-col transition-colors duration-300`}>
-      {showSplash && <SplashLoader onFinish={() => setShowSplash(false)} durationMs={4000} />}
+      {showSplash && <SplashLoader onFinish={() => setShowSplash(false)} durationMs={1400} />}
 
       {/* 1. STICKY TOP NAVIGATION BAR */}
       <header className={`sticky top-0 z-50 h-16 border-b flex items-center justify-between px-3 sm:px-6 backdrop-blur-xl transition-all ${
